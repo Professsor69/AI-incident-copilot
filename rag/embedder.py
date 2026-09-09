@@ -1,53 +1,89 @@
 """
-Embedder — Phase 3.2
+Dense Vector Index — Phase 3.2
 
-Embeds runbook chunks using OpenAI text-embedding-3-small and stores them
-in ChromaDB for dense semantic retrieval.
+Wraps ChromaDB with a local sentence-transformers embedding model for
+semantic similarity search. Runs 100% locally — no API key required.
+
+Model: all-MiniLM-L6-v2
+  - 80MB download (cached after first run at ~/.cache/huggingface)
+  - 384-dimensional embeddings
+  - Excellent quality for English SRE/observability text
+
+When an OpenAI API key is available, swap `EMBED_MODEL` to
+"text-embedding-3-small" and use the OpenAI path instead.
 """
 
-# TODO: Implement in Phase 3
+import chromadb
+from sentence_transformers import SentenceTransformer  # type: ignore[import-untyped]
+
+# Local model — downloads once to HuggingFace cache, then fully offline
+EMBED_MODEL = "all-MiniLM-L6-v2"
 
 
-class ChromaEmbedder:
-    """Manages the ChromaDB collection and embedding pipeline."""
+class DenseSearch:
+    """ChromaDB-backed dense vector search using local sentence-transformers embeddings."""
 
-    COLLECTION_NAME = "incident_runbooks"
+    def __init__(self, db_folder: str = "data/chroma_db") -> None:
+        self.client = chromadb.PersistentClient(path=db_folder)
 
-    def __init__(self) -> None:
-        self._client = None
-        self._collection = None
+        # Delete stale collection to guarantee a clean rebuild every run.
+        # ChromaDB <1.0 raises ValueError; >=1.5 raises NotFoundError
+        try:
+            self.client.delete_collection("runbooks")
+        except Exception:
+            pass  # Collection didn't exist — that's fine
 
-    def initialize(self, chroma_path: str, embedding_model: str) -> None:
-        """Initialise ChromaDB client and collection.
+        self.collection = self.client.create_collection("runbooks")
 
-        Args:
-            chroma_path: Local path to persist ChromaDB data.
-            embedding_model: OpenAI embedding model name.
+        print(f"   Loading embedding model: {EMBED_MODEL} (downloads once on first run)...")
+        self.model = SentenceTransformer(EMBED_MODEL)
+
+    def add_chunks(self, chunks: list[dict]) -> None:
         """
-        # TODO: Implement in Phase 3
-        pass
-
-    def index_chunks(self, chunks: list[dict[str, str]]) -> int:
-        """Embed and store chunks in ChromaDB.
+        Embeds all chunks locally and upserts into ChromaDB.
 
         Args:
-            chunks: List of chunk dicts with 'content', 'chunk_id', 'source'.
-
-        Returns:
-            Number of chunks successfully indexed.
+            chunks: List of dicts with keys: id, text, source.
         """
-        # Placeholder
-        return 0
+        texts = [c["text"] for c in chunks]
+        ids = [c["id"] for c in chunks]
+        metadatas = [{"source": c["source"]} for c in chunks]
 
-    def search(self, query: str, top_k: int = 15) -> list[tuple[str, float]]:
-        """Query ChromaDB for semantically similar chunks.
+        # Batch encode locally — no rate limits, no cost
+        embeddings = self.model.encode(texts, show_progress_bar=False).tolist()
+
+        self.collection.add(
+            ids=ids,
+            embeddings=embeddings,
+            documents=texts,
+            metadatas=metadatas,
+        )
+
+    def search(self, query: str, top_k: int = 10) -> list[dict]:
+        """
+        Embeds the query locally and returns top-k nearest neighbours.
 
         Args:
-            query: The search query string.
+            query: Free-text incident description.
             top_k: Number of results to return.
 
         Returns:
-            List of (chunk_id, distance_score) tuples.
+            List of dicts with keys: id, text, source.
         """
-        # Placeholder
-        return []
+        query_vector = self.model.encode(query).tolist()
+
+        results = self.collection.query(
+            query_embeddings=[query_vector],
+            n_results=top_k,
+        )
+
+        search_results = []
+        # ChromaDB returns lists of lists — unpack the first (only) query index
+        if results["ids"] and results["ids"][0]:
+            for i in range(len(results["ids"][0])):
+                search_results.append({
+                    "id": results["ids"][0][i],
+                    "text": results["documents"][0][i],  # type: ignore[index]
+                    "source": results["metadatas"][0][i]["source"],  # type: ignore[index]
+                })
+        return search_results
