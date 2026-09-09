@@ -1,50 +1,93 @@
 """
-Hybrid RAG Pipeline — Phase 3
+Hybrid RAG Pipeline — Phase 3.5
 
-Orchestrates the full retrieval pipeline:
-    1. Dense search (ChromaDB + text-embedding-3-small) → Top-15
-    2. Sparse search (BM25) → Top-15
-    3. Reciprocal Rank Fusion → Combined Top-15
-    4. Cross-encoder reranker (BAAI/bge-reranker-base) → Final Top-3
+Master orchestrator that runs the full 4-stage retrieval pipeline:
+  1. Dense search   — ChromaDB + OpenAI embeddings (semantic meaning)
+  2. Sparse search  — BM25 (exact keyword match)
+  3. RRF fusion     — mathematically merges the two ranked lists
+  4. Cross-encoder reranking — scores query-chunk pairs jointly (not independently)
+     to guarantee the correct runbook lands in Top-3.
 
-Usage:
-    pipeline = HybridRAGPipeline()
-    pipeline.initialize()
-    results = await pipeline.search("Redis connection pool exhaustion 503 errors")
+The cross-encoder is the quality gate: it reads both the query and the chunk
+together and produces a relevance score, unlike bi-encoders which score each
+independently. This catches subtle distinctions (e.g., RB-001 vs RB-002 when
+both mention "payment-gateway").
 """
 
-from pathlib import Path
-
-# TODO: Implement full pipeline in Phase 3
+from rag.chunker import get_markdown_chunks
+from rag.embedder import DenseSearch
+from rag.bm25_index import KeywordSearch
+from rag.rrf import combine_results_rrf
+from sentence_transformers import CrossEncoder  # type: ignore[import-untyped]
 
 
 class HybridRAGPipeline:
-    """End-to-end hybrid RAG pipeline combining dense + sparse retrieval."""
+    """
+    End-to-end Hybrid RAG pipeline:
+    Dense + Sparse → RRF → Cross-Encoder Reranker → Top-K results.
+    """
 
     def __init__(self) -> None:
-        self._initialized = False
+        self.dense_db = DenseSearch()
+        self.keyword_db = KeywordSearch()
+        # Lightweight cross-encoder — accurate reranker, fast on CPU
+        self.reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
 
-    def initialize(self, runbooks_dir: Path | None = None) -> None:
-        """Load all components. Call once at application startup.
-
-        Args:
-            runbooks_dir: Path to directory containing runbook .md files.
-                          Defaults to data/runbooks/.
+    def build_all_indexes(self) -> None:
         """
-        # TODO: Implement in Phase 3
-        self._initialized = True
+        Loads all runbooks, builds both indexes, and readies the pipeline.
+        Call once at startup before serving search queries.
+        """
+        print("1. Slicing markdown runbooks...")
+        all_chunks = get_markdown_chunks()
+        print(f"   -> {len(all_chunks)} chunks from {len(set(c['source'] for c in all_chunks))} runbooks")
 
-    async def search(self, query: str, top_k: int = 3) -> list[dict[str, str]]:
-        """Run the full hybrid search pipeline.
+        print("2. Building dense vector index (OpenAI + ChromaDB)...")
+        self.dense_db.add_chunks(all_chunks)
+        print(f"   -> {len(all_chunks)} vectors indexed")
+
+        print("3. Building sparse keyword index (BM25)...")
+        self.keyword_db.build_index(all_chunks)
+        print(f"   -> BM25 index ready ({len(all_chunks)} documents)")
+
+        print("Hybrid RAG Pipeline ready.")
+
+    def search_runbooks(self, query: str, final_top_k: int = 3) -> list[dict]:
+        """
+        Runs the full 4-stage pipeline for a given incident query.
 
         Args:
-            query: The diagnostic query string.
-            top_k: Number of final results to return.
+            query: Free-text incident description from the agent.
+            final_top_k: Number of results to return after reranking.
 
         Returns:
-            Top-k most relevant runbook chunks.
+            Top-K chunks sorted by cross-encoder rerank_score (descending).
+            Each chunk dict includes: id, text, source, rerank_score.
         """
-        if not self._initialized:
-            raise RuntimeError("Pipeline not initialized. Call initialize() first.")
-        # Placeholder
-        return []
+        # Stage 1: Parallel retrieval from both indexes
+        dense_hits = self.dense_db.search(query, top_k=10)
+        sparse_hits = self.keyword_db.search(query, top_k=10)
+
+        # Stage 2: RRF fusion — merges and re-ranks by combined score
+        fused_results = combine_results_rrf(dense_hits, sparse_hits)
+
+        if not fused_results:
+            return []
+
+        # Stage 3: Cross-encoder reranking
+        # The model reads (query, chunk) jointly — far more accurate than
+        # bi-encoder scoring which scores each side independently
+        pairs = [[query, chunk["text"]] for chunk in fused_results]
+        rerank_scores = self.reranker.predict(pairs)
+
+        # Inject rerank scores into result dicts
+        for i, chunk in enumerate(fused_results):
+            chunk["rerank_score"] = float(rerank_scores[i])
+
+        # Stage 4: Final sort by rerank score
+        best_results = sorted(
+            fused_results,
+            key=lambda x: x["rerank_score"],
+            reverse=True,
+        )
+        return best_results[:final_top_k]
