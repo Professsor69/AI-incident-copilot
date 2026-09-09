@@ -10,19 +10,18 @@ keywords = ["ai", "llm", "incident-management", "rag", "fastapi", "agents"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
-    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
 ]
 packages = [{include = "api"}, {include = "agent"}, {include = "rag"}]
 
 [tool.poetry.dependencies]
-python = "^3.11"
+python = "^3.12"
 fastapi = "^0.115.0"
 uvicorn = {extras = ["standard"], version = "^0.30.0"}
 pydantic = "^2.8.0"
 pydantic-settings = "^2.4.0"
-google-generativeai = "^0.8.0"
-openai = "^1.40.0"
-chromadb = "^0.5.0"
+openai = "^1.40.0"  # Single provider: GPT-4o-mini (agent) + GPT-4o (judge)
+chromadb = "^1.5.9"
 rank-bm25 = "^0.2.2"
 sentence-transformers = "^3.0.0"
 redis = "^5.0.0"
@@ -48,7 +47,7 @@ httpx = "^0.27.0"
 run-evals = "eval.run_evals:app"
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
@@ -56,12 +55,13 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM"]
 ignore = ["E501"]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 strict = false
 warn_return_any = true
 warn_unused_configs = true
 ignore_missing_imports = true
 exclude = ["data/", "docs/"]
+
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
