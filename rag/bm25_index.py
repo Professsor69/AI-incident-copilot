@@ -1,39 +1,66 @@
 """
-BM25 Sparse Index — Phase 3.3
+Sparse Keyword Index — Phase 3.3
 
-Builds and queries a BM25 index over runbook chunks using rank-bm25.
-BM25 catches exact error codes (ERR_CONN_503, OOM_KILLER) that vector
-search misses due to poor embedding coverage of rare tokens.
+BM25 (Best Match 25) sparse retrieval for exact keyword matching.
+Catches error codes, service names, and technical terms that embedding models
+routinely miss (e.g., "503", "ERR_TIMEOUT", "checkout-service").
+
+Uses rank-bm25 (BM25Okapi variant — standard TF-IDF with length normalisation).
 """
 
-# TODO: Implement in Phase 3
+from rank_bm25 import BM25Okapi  # type: ignore[import-untyped]
 
 
-class BM25Index:
-    """BM25 sparse retrieval index over runbook chunks."""
+class KeywordSearch:
+    """BM25 sparse index for exact-match keyword retrieval."""
 
     def __init__(self) -> None:
-        self._index = None
-        self._chunks: list[dict[str, str]] = []
+        self.bm25: BM25Okapi | None = None
+        self.chunks: list[dict] = []
 
-    def build(self, chunks: list[dict[str, str]]) -> None:
-        """Build the BM25 index from a list of text chunks.
-
-        Args:
-            chunks: List of chunk dicts (must have 'content' key).
+    def build_index(self, chunks: list[dict]) -> None:
         """
-        # TODO: Implement with rank-bm25 in Phase 3
-        self._chunks = chunks
-
-    def search(self, query: str, top_k: int = 15) -> list[tuple[int, float]]:
-        """Search the BM25 index.
+        Tokenises all chunks and builds the BM25 index.
 
         Args:
-            query: Search query string.
-            top_k: Number of top results to return.
+            chunks: List of dicts with keys: id, text, source.
+        """
+        self.chunks = chunks
+        # Simple whitespace tokenisation after lowercasing
+        # Sufficient for SRE error codes and service names
+        tokenized_texts = [c["text"].lower().split() for c in chunks]
+        self.bm25 = BM25Okapi(tokenized_texts)
+
+    def search(self, query: str, top_k: int = 10) -> list[dict]:
+        """
+        Scores all chunks against the query and returns top-k matches.
+
+        Only chunks with a positive BM25 score (actual keyword overlap) are
+        returned — avoids polluting the RRF merge with zero-signal results.
+
+        Args:
+            query: Free-text incident description.
+            top_k: Maximum number of results to return.
 
         Returns:
-            List of (chunk_index, score) tuples sorted by score descending.
+            List of dicts with keys: id, text, source.
         """
-        # Placeholder
-        return []
+        if not self.bm25:
+            return []
+
+        tokenized_query = query.lower().split()
+        scores = self.bm25.get_scores(tokenized_query)
+
+        # Sort by descending BM25 score
+        best_indices = sorted(
+            range(len(scores)),
+            key=lambda i: scores[i],
+            reverse=True,
+        )[:top_k]
+
+        search_results = []
+        for idx in best_indices:
+            if scores[idx] > 0:  # Only include chunks with genuine keyword overlap
+                search_results.append(self.chunks[idx])
+
+        return search_results
