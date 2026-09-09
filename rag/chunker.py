@@ -1,40 +1,52 @@
 """
 Markdown Chunker — Phase 3.1
 
-Parses runbook Markdown files and splits them by header (##) rather than
-by arbitrary character counts. This preserves semantic coherence in chunks
-and ensures each chunk has meaningful context.
+Splits runbook .md files by ## headers instead of arbitrary character limits.
+This keeps each section (Symptoms, Triage, Root Cause, Remediation) as a
+complete, coherent unit — critical for retrieval quality.
 """
 
-from pathlib import Path
-
-# TODO: Implement full chunker in Phase 3
+import os
 
 
-def chunk_markdown_by_headers(filepath: Path) -> list[dict[str, str]]:
-    """Parse a Markdown file and return chunks split by ## headers.
+def get_markdown_chunks(folder_path: str = "data/runbooks") -> list[dict]:
+    """
+    Reads all Markdown runbooks and splits them by ## headers.
 
     Args:
-        filepath: Path to the .md runbook file.
+        folder_path: Directory containing .md runbook files.
 
     Returns:
-        List of dicts with keys: 'source', 'header', 'content', 'chunk_id'.
+        List of dicts with keys: id, text, source.
     """
-    # Placeholder
-    return []
+    chunks = []
 
+    for filename in sorted(os.listdir(folder_path)):
+        if not filename.endswith(".md"):
+            continue
 
-def load_all_runbooks(runbooks_dir: Path) -> list[dict[str, str]]:
-    """Load and chunk all .md files in a directory.
+        file_path = os.path.join(folder_path, filename)
+        with open(file_path, encoding="utf-8") as f:
+            text = f.read()
 
-    Args:
-        runbooks_dir: Path to the directory containing runbook .md files.
+        # Split by markdown ## header — preserves logical section boundaries
+        sections = text.split("\n## ")
 
-    Returns:
-        Combined list of all chunks from all runbooks.
-    """
-    all_chunks: list[dict[str, str]] = []
-    for md_file in runbooks_dir.glob("*.md"):
-        chunks = chunk_markdown_by_headers(md_file)
-        all_chunks.extend(chunks)
-    return all_chunks
+        for section in sections:
+            clean_text = section.strip()
+            if not clean_text:
+                continue
+
+            # Re-add the header prefix if it was stripped by the split
+            if not clean_text.startswith("#"):
+                clean_text = "## " + clean_text
+
+            # ID = filename + first 15 chars of section (enough to be unique)
+            chunk_id = f"{filename}-{clean_text[:15].strip()}"
+            chunks.append({
+                "id": chunk_id,
+                "text": clean_text,
+                "source": filename,
+            })
+
+    return chunks
