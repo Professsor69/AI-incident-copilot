@@ -18,7 +18,8 @@ class Settings(BaseSettings):
     )
 
     # ── API Keys ────────────────────────────────────────────────────────────
-    google_api_key: str = ""
+    # Single provider: OpenAI for agent LLM, eval judge, and embeddings.
+    # Avoids free-tier rate limits and multi-provider config drift.
     openai_api_key: str = ""
 
     # ── Langfuse Observability ───────────────────────────────────────────────
@@ -40,9 +41,13 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     # ── Model Selection ───────────────────────────────────────────────────────
-    agent_llm_model: str = "gemini-2.5-flash"
-    eval_judge_model: str = "gpt-4o-mini"
-    embedding_model: str = "text-embedding-3-small"
+    # Agent: gpt-4o-mini (fast, cheap, capable for tool calling)
+    # Judge: gpt-4o (stronger grader; different model avoids self-grading bias)
+    # Embeddings: all-MiniLM-L6-v2 (local, free, no API key needed)
+    #   → Switch to "text-embedding-3-small" when OpenAI key is available
+    agent_llm_model: str = "gpt-4o-mini"
+    eval_judge_model: str = "gpt-4o"
+    embedding_model: str = "all-MiniLM-L6-v2"  # local default; override in .env
 
     # ── Rate Limiting ─────────────────────────────────────────────────────────
     rate_limit_requests: int = 10
