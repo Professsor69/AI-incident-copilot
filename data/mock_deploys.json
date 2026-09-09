@@ -1,0 +1,18 @@
+[
+  {
+    "deploy_id": "dep-8f7a9c",
+    "timestamp": "2026-10-14T13:50:00Z",
+    "service_name": "checkout-service",
+    "author": "dev-team-alpha",
+    "commit_message": "chore: reduce db connection pool timeout and max workers",
+    "diff_summary": "- max_connections: 100\n+ max_connections: 30"
+  },
+  {
+    "deploy_id": "dep-2b4f1e",
+    "timestamp": "2026-10-12T17:55:00Z",
+    "service_name": "payment-gateway",
+    "author": "dev-team-beta",
+    "commit_message": "feat: aggressively retry failed Stripe webhook calls",
+    "diff_summary": "- retries: 1\n+ retries: 5"
+  }
+]
