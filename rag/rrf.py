@@ -1,34 +1,57 @@
 """
-Reciprocal Rank Fusion (RRF) — Phase 3.4
+Reciprocal Rank Fusion — Phase 3.4
 
-Mathematically combines ChromaDB (dense) and BM25 (sparse) result lists.
-RRF is rank-based: it doesn't require score normalisation across systems.
+Pure-math function to merge dense and sparse ranked lists.
+No model required — the math handles cross-system score normalisation.
 
-Formula: RRF_score(d) = Σ 1 / (k + rank(d))
-where k=60 is a standard constant that penalises very high ranks.
+Formula:  RRF(d) = sum( 1 / (k + rank(d)) )
+          where k=60 is the standard smoothing constant (from the original 2009 paper).
+
+Why RRF works:
+  - Dense scores and BM25 scores live on completely different scales.
+  - RRF is rank-based, so it's immune to this mismatch.
+  - A chunk ranked #1 in both lists gets ~2/(60+1) ≈ 0.033 — a strong signal.
+  - A chunk ranked #1 in only one list gets ~1/(60+1) ≈ 0.016.
 """
 
-# TODO: Implement in Phase 3
 
-RRF_K = 60  # Standard RRF constant
-
-
-def reciprocal_rank_fusion(
-    dense_results: list[tuple[str, float]],
-    sparse_results: list[tuple[int, float]],
-    chunks: list[dict[str, str]],
-    top_k: int = 15,
-) -> list[dict[str, float]]:
-    """Fuse dense and sparse search results using Reciprocal Rank Fusion.
+def combine_results_rrf(
+    dense_results: list[dict],
+    sparse_results: list[dict],
+    k: int = 60,
+) -> list[dict]:
+    """
+    Merges dense and sparse result lists using Reciprocal Rank Fusion.
 
     Args:
-        dense_results: List of (chunk_id, similarity_score) from ChromaDB.
-        sparse_results: List of (chunk_index, bm25_score) from BM25.
-        chunks: The full list of chunks (for dereferencing indices).
-        top_k: Number of results to return after fusion.
+        dense_results: Ordered list from ChromaDB (best first).
+        sparse_results: Ordered list from BM25 (best first).
+        k: RRF smoothing constant (default 60 per original paper).
 
     Returns:
-        List of chunk dicts with an added 'rrf_score' key, sorted descending.
+        Merged list sorted by descending RRF score.
+        Chunks appearing in both lists receive combined scores.
     """
-    # Placeholder — implement RRF algorithm in Phase 3
-    return []
+    scores: dict[str, float] = {}
+    chunk_map: dict[str, dict] = {}
+
+    # Score dense results
+    for rank, chunk in enumerate(dense_results):
+        chunk_id = chunk["id"]
+        chunk_map[chunk_id] = chunk
+        scores[chunk_id] = 1.0 / (k + rank + 1)
+
+    # Score sparse results — add to existing score if chunk appears in both
+    for rank, chunk in enumerate(sparse_results):
+        chunk_id = chunk["id"]
+        chunk_map[chunk_id] = chunk
+        rrf_score = 1.0 / (k + rank + 1)
+
+        if chunk_id in scores:
+            scores[chunk_id] += rrf_score  # Reward appearing in both lists
+        else:
+            scores[chunk_id] = rrf_score
+
+    # Sort by final combined RRF score (descending)
+    sorted_ids = sorted(scores.keys(), key=lambda x: scores[x], reverse=True)
+    return [chunk_map[cid] for cid in sorted_ids]
