@@ -1,18 +1,50 @@
 [
   {
-    "deploy_id": "dep-8f7a9c",
-    "timestamp": "2026-10-14T13:50:00Z",
-    "service_name": "checkout-service",
-    "author": "dev-team-alpha",
-    "commit_message": "chore: reduce db connection pool timeout and max workers",
-    "diff_summary": "- max_connections: 100\n+ max_connections: 30"
-  },
-  {
     "deploy_id": "dep-2b4f1e",
     "timestamp": "2026-10-12T17:55:00Z",
     "service_name": "payment-gateway",
     "author": "dev-team-beta",
     "commit_message": "feat: aggressively retry failed Stripe webhook calls",
     "diff_summary": "- retries: 1\n+ retries: 5"
+  },
+  {
+    "deploy_id": "dep-4c91d2",
+    "timestamp": "2026-10-13T08:15:00Z",
+    "service_name": "auth-service",
+    "author": "dev-team-gamma",
+    "commit_message": "perf: cache decoded session profiles in-memory",
+    "diff_summary": "+ _PROFILE_CACHE: dict[str, dict] = {}  # unbounded module cache"
+  },
+  {
+    "deploy_id": "dep-1d55a0",
+    "timestamp": "2026-10-13T12:00:00Z",
+    "service_name": "inventory-service",
+    "author": "dev-team-alpha",
+    "commit_message": "docs: update OpenAPI descriptions for catalog endpoints",
+    "diff_summary": "Only docstring and OpenAPI schema text changes"
+  },
+  {
+    "deploy_id": "dep-7e3a0b",
+    "timestamp": "2026-10-13T15:15:00Z",
+    "service_name": "order-service",
+    "author": "dev-team-beta",
+    "commit_message": "feat: include full line item details in order list response",
+    "diff_summary": "- return db.query(Order).limit(50).all()\n+ return [o.to_dict(include_items=True) for o in db.query(Order).limit(50)]"
+  },
+  {
+    "deploy_id": "dep-9a12f4",
+    "timestamp": "2026-10-14T10:05:00Z",
+    "service_name": "inventory-service",
+    "author": "dev-team-gamma",
+    "commit_message": "chore: tighten upstream circuit breaker failure threshold",
+    "diff_summary": "- failure_threshold_pct: 50, cooldown_s: 15\n+ failure_threshold_pct: 5, cooldown_s: 300"
+  },
+  {
+    "deploy_id": "dep-8f7a9c",
+    "timestamp": "2026-10-14T13:50:00Z",
+    "service_name": "checkout-service",
+    "author": "dev-team-alpha",
+    "commit_message": "chore: reduce db connection pool timeout and max workers",
+    "diff_summary": "- max_connections: 100\n+ max_connections: 30"
   }
 ]
