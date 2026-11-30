@@ -14,11 +14,12 @@ independently. This catches subtle distinctions (e.g., RB-001 vs RB-002 when
 both mention "payment-gateway").
 """
 
+from sentence_transformers import CrossEncoder  # type: ignore[import-untyped]
+
+from rag.bm25_index import KeywordSearch
 from rag.chunker import get_markdown_chunks
 from rag.embedder import DenseSearch
-from rag.bm25_index import KeywordSearch
 from rag.rrf import combine_results_rrf
-from sentence_transformers import CrossEncoder  # type: ignore[import-untyped]
 
 
 class HybridRAGPipeline:
@@ -40,7 +41,9 @@ class HybridRAGPipeline:
         """
         print("1. Slicing markdown runbooks...")
         all_chunks = get_markdown_chunks()
-        print(f"   -> {len(all_chunks)} chunks from {len(set(c['source'] for c in all_chunks))} runbooks")
+        print(
+            f"   -> {len(all_chunks)} chunks from {len({c['source'] for c in all_chunks})} runbooks"
+        )
 
         print("2. Building dense vector index (OpenAI + ChromaDB)...")
         self.dense_db.add_chunks(all_chunks)

@@ -13,6 +13,8 @@ When an OpenAI API key is available, swap `EMBED_MODEL` to
 "text-embedding-3-small" and use the OpenAI path instead.
 """
 
+from contextlib import suppress
+
 import chromadb
 from sentence_transformers import SentenceTransformer  # type: ignore[import-untyped]
 
@@ -28,10 +30,8 @@ class DenseSearch:
 
         # Delete stale collection to guarantee a clean rebuild every run.
         # ChromaDB <1.0 raises ValueError; >=1.5 raises NotFoundError
-        try:
+        with suppress(Exception):
             self.client.delete_collection("runbooks")
-        except Exception:
-            pass  # Collection didn't exist — that's fine
 
         self.collection = self.client.create_collection("runbooks")
 
@@ -81,9 +81,11 @@ class DenseSearch:
         # ChromaDB returns lists of lists — unpack the first (only) query index
         if results["ids"] and results["ids"][0]:
             for i in range(len(results["ids"][0])):
-                search_results.append({
-                    "id": results["ids"][0][i],
-                    "text": results["documents"][0][i],  # type: ignore[index]
-                    "source": results["metadatas"][0][i]["source"],  # type: ignore[index]
-                })
+                search_results.append(
+                    {
+                        "id": results["ids"][0][i],
+                        "text": results["documents"][0][i],  # type: ignore[index]
+                        "source": results["metadatas"][0][i]["source"],  # type: ignore[index]
+                    }
+                )
         return search_results

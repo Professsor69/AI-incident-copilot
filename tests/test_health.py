@@ -5,7 +5,6 @@ Tests the /health liveness endpoint.
 No mocking needed — these test pure app behaviour with no external deps.
 """
 
-import pytest
 from fastapi.testclient import TestClient
 
 from api.main import app
