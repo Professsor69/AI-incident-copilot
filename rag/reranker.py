@@ -1,42 +1,58 @@
 """
 Cross-Encoder Reranker — Phase 3.5
 
-Takes the Top-15 RRF results and reranks them using BAAI/bge-reranker-base.
-Unlike bi-encoder embeddings, a cross-encoder scores the exact query–chunk
-pair jointly, producing much higher precision for the final Top-3.
+Takes the Top-N RRF results and reranks them using a cross-encoder model.
+Unlike bi-encoder embeddings, a cross-encoder scores the exact query-chunk
+pair jointly, producing higher precision for the final Top-K.
 """
 
-# TODO: Implement in Phase 3
+from sentence_transformers import CrossEncoder  # type: ignore[import-untyped]
+
+DEFAULT_RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
 
 class CrossEncoderReranker:
-    """Cross-encoder reranker using BAAI/bge-reranker-base."""
+    """Cross-encoder reranker backed by sentence-transformers CrossEncoder."""
 
-    MODEL_NAME = "BAAI/bge-reranker-base"
+    def __init__(self, model_name: str = DEFAULT_RERANKER_MODEL) -> None:
+        self.model_name = model_name
+        self._model: CrossEncoder | None = None
 
-    def __init__(self) -> None:
-        self._model = None
-
-    def load(self) -> None:
-        """Load the cross-encoder model. Call once at startup."""
-        # TODO: Load with sentence-transformers CrossEncoder in Phase 3
-        pass
+    def load(self) -> CrossEncoder:
+        """Lazily load the cross-encoder model once and cache it."""
+        if self._model is None:
+            self._model = CrossEncoder(self.model_name)
+        return self._model
 
     def rerank(
         self,
         query: str,
-        candidates: list[dict[str, float]],
+        candidates: list[dict],
         top_k: int = 3,
-    ) -> list[dict[str, float]]:
+        max_candidates: int = 15,
+    ) -> list[dict]:
         """Rerank candidate chunks by exact query-chunk relevance.
 
         Args:
             query: The diagnostic query string.
-            candidates: Top-15 chunks from RRF (with 'content' key).
+            candidates: Ranked chunks from RRF (each with a 'text' key).
             top_k: Number of final results to return.
+            max_candidates: Maximum number of RRF candidates to pass to the cross-encoder.
 
         Returns:
-            Top-k chunks sorted by cross-encoder score descending.
+            Top-k shallow-copied chunk dicts with 'rerank_score' sorted descending.
         """
-        # Placeholder
-        return candidates[:top_k]
+        if not candidates or top_k <= 0:
+            return []
+
+        pool = candidates[:max_candidates]
+        model = self.load()
+        pairs = [[query, chunk["text"]] for chunk in pool]
+        scores = model.predict(pairs)
+
+        scored = [
+            {**chunk, "rerank_score": float(score)}
+            for chunk, score in zip(pool, scores, strict=True)
+        ]
+        scored.sort(key=lambda item: item["rerank_score"], reverse=True)
+        return scored[:top_k]
