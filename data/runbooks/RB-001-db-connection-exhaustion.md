@@ -1,9 +1,9 @@
 # RB-001: DB Connection Pool Exhaustion
 
 ## Trigger / Symptoms
-- `api_logs` shows a massive spike in `503 Service Unavailable` errors.
+- `api_logs` shows a massive spike in `503 Service Unavailable` errors with `"Connection timeout: pool exhausted"`.
 - `api_logs` shows `latency_ms` > 5000ms for database-heavy endpoints (e.g., `/checkout`, `/cart`).
-- `system_metrics` shows `active_connections` hitting or exceeding `max_connections`.
+- `system_metrics` shows `active_connections` hitting or exceeding `max_connections` (DB connection pool exhaustion).
 
 ## Triage / Investigation Steps
 1. Query `api_logs` for the affected time window to confirm the 503 spike on checkout services.
