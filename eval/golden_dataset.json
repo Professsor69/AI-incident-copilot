@@ -1,0 +1,134 @@
+[
+  {
+    "id": "INC-001",
+    "query": "Checkout is returning 503 errors with slow latency around 2026-10-14 14:00",
+    "rag_query": "503 errors Connection timeout pool exhausted checkout-service",
+    "expected_runbook": "RB-001-db-connection-exhaustion.md",
+    "expected_service": "checkout-service",
+    "expected_deploy_id": "dep-8f7a9c",
+    "expected_root_cause": "DB connection pool exhaustion caused by dep-8f7a9c reducing max_connections from 100 to 30.",
+    "required_facts": ["503", "dep-8f7a9c", "30", "pool"],
+    "has_live_telemetry": true
+  },
+  {
+    "id": "INC-002",
+    "query": "Payment gateway is failing with 429 and 504 errors around 2026-10-12 18:01",
+    "rag_query": "payment gateway 429 too many requests rate limit",
+    "expected_runbook": "RB-002-third-party-rate-limit.md",
+    "expected_service": "payment-gateway",
+    "expected_deploy_id": "dep-2b4f1e",
+    "expected_root_cause": "Upstream Stripe API rate limiting triggered by dep-2b4f1e increasing retries from 1 to 5.",
+    "required_facts": ["429", "dep-2b4f1e", "rate limit", "retries"],
+    "has_live_telemetry": true
+  },
+  {
+    "id": "INC-003",
+    "query": "Order service /orders endpoint is very slow around 2026-10-13 15:32",
+    "rag_query": "Postgres slow queries N+1 regression order-service 504",
+    "expected_runbook": "RB-005-postgres-n-plus-one-slow-queries.md",
+    "expected_service": "order-service",
+    "expected_deploy_id": "dep-7e3a0b",
+    "expected_root_cause": "Postgres N+1 query regression introduced by dep-7e3a0b saturating order-service CPU while connection pool stays healthy.",
+    "required_facts": ["dep-7e3a0b", "n+1", "cpu"],
+    "has_live_telemetry": true
+  },
+  {
+    "id": "INC-004",
+    "query": "Auth service is crashing with 502 errors around 2026-10-13 09:02",
+    "rag_query": "memory leak Python GC pressure OOM_KILLER 502",
+    "expected_runbook": "RB-006-python-memory-leak-gc-pressure.md",
+    "expected_service": "auth-service",
+    "expected_deploy_id": "dep-4c91d2",
+    "expected_root_cause": "Unbounded in-memory session cache added in dep-4c91d2 caused monotonic memory growth, GC pressure, and OOM worker kills.",
+    "required_facts": ["502", "dep-4c91d2", "memory", "oom"],
+    "has_live_telemetry": true
+  },
+  {
+    "id": "INC-005",
+    "query": "Auth service /token suddenly failing 100% around 2026-10-14 03:01",
+    "rag_query": "ERR_TLS_CERT_EXPIRED certificate verify failed 502",
+    "expected_runbook": "RB-008-tls-certificate-expiration.md",
+    "expected_service": "auth-service",
+    "expected_deploy_id": null,
+    "expected_root_cause": "Expired TLS certificate causing immediate 502 failures with no recent deployment.",
+    "required_facts": ["502", "tls", "cert", "expired"],
+    "has_live_telemetry": true
+  },
+  {
+    "id": "INC-006",
+    "query": "Inventory service returning fast 503 errors around 2026-10-14 10:16",
+    "rag_query": "ERR_CIRCUIT_OPEN fast fail 503 under 10ms",
+    "expected_runbook": "RB-015-upstream-circuit-breaker-open.md",
+    "expected_service": "inventory-service",
+    "expected_deploy_id": "dep-9a12f4",
+    "expected_root_cause": "Upstream circuit breaker tripped open after dep-9a12f4 tightened failure_threshold_pct from 50 to 5, causing fast-fail 503s.",
+    "required_facts": ["503", "dep-9a12f4", "circuit"],
+    "has_live_telemetry": true
+  },
+  {
+    "id": "RAG-007",
+    "query": "Catalog and checkout failing with cache miss DB spike ERR_CACHE_STAMPEDE",
+    "rag_query": "ERR_CACHE_STAMPEDE Redis cache key TTL expired thundering herd",
+    "expected_runbook": "RB-003-redis-cache-stampede.md",
+    "expected_service": "inventory-service",
+    "expected_deploy_id": null,
+    "expected_root_cause": "Redis cache stampede when hot TTL expired simultaneously across workers.",
+    "required_facts": ["cache", "ttl"],
+    "has_live_telemetry": false
+  },
+  {
+    "id": "RAG-008",
+    "query": "Cart endpoint throwing ERR_REDIS_POOL_503 timeout reading from socket",
+    "rag_query": "ERR_REDIS_POOL_503 Redis connection pool exhaustion TimeoutError",
+    "expected_runbook": "RB-004-redis-connection-pool-exhaustion.md",
+    "expected_service": "checkout-service",
+    "expected_deploy_id": null,
+    "expected_root_cause": "Redis client connection pool exhaustion on /cart and /session.",
+    "required_facts": ["redis", "pool"],
+    "has_live_telemetry": false
+  },
+  {
+    "id": "RAG-009",
+    "query": "FastAPI event loop blocked with 99% CPU and ERR_EVENT_LOOP_BLOCKED",
+    "rag_query": "ERR_EVENT_LOOP_BLOCKED Python GIL CPU contention async handler",
+    "expected_runbook": "RB-007-python-gil-cpu-contention.md",
+    "expected_service": "checkout-service",
+    "expected_deploy_id": null,
+    "expected_root_cause": "Synchronous CPU-bound work holding the Python GIL on the asyncio event loop.",
+    "required_facts": ["gil", "event loop"],
+    "has_live_telemetry": false
+  },
+  {
+    "id": "RAG-010",
+    "query": "Orders write endpoints failing with ERR_PG_LOCK_TIMEOUT after migration",
+    "rag_query": "ERR_PG_LOCK_TIMEOUT deadlock detected database migration lock",
+    "expected_runbook": "RB-010-deadlock-db-migration-lock.md",
+    "expected_service": "order-service",
+    "expected_deploy_id": null,
+    "expected_root_cause": "DDL migration acquired ACCESS EXCLUSIVE table lock blocking writes.",
+    "required_facts": ["lock", "migration"],
+    "has_live_telemetry": false
+  },
+  {
+    "id": "RAG-011",
+    "query": "Auth verify returning sudden 401 spikes with ERR_JWT_INVALID_SIG",
+    "rag_query": "ERR_JWT_INVALID_SIG 401 JWT signing key rotation mismatch",
+    "expected_runbook": "RB-014-jwt-signing-key-mismatch.md",
+    "expected_service": "auth-service",
+    "expected_deploy_id": null,
+    "expected_root_cause": "JWT signing key rotated before verifiers refreshed JWKS cache.",
+    "required_facts": ["jwt", "jwks"],
+    "has_live_telemetry": false
+  },
+  {
+    "id": "RAG-012",
+    "query": "Webhook endpoint crash-looping 500s with ERR_POISON_PILL",
+    "rag_query": "ERR_POISON_PILL malformed webhook payload retry crash loop",
+    "expected_runbook": "RB-019-webhook-queue-retry-loop-poison-pill.md",
+    "expected_service": "payment-gateway",
+    "expected_deploy_id": null,
+    "expected_root_cause": "Malformed webhook payload repeatedly redelivered without DLQ quarantine.",
+    "required_facts": ["webhook", "dlq"],
+    "has_live_telemetry": false
+  }
+]
