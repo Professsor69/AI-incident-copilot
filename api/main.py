@@ -33,7 +33,7 @@ app.add_middleware(
 
 app.include_router(diagnose_router, prefix="/api/v1")
 
-PROTOTYPE_HTML = """<!DOCTYPE html>
+PROTOTYPE_HTML = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -112,7 +112,7 @@ PROTOTYPE_HTML = """<!DOCTYPE html>
       <div id="trace" style="margin-top:10px;"><span style="color:var(--muted)">Waiting for query...</span></div>
     </div>
     <div class="card">
-      <strong>Final Grounded Diagnosis</strong>
+      <strong id="finalTitle">Final Grounded Diagnosis</strong>
       <pre id="final" style="margin-top:10px;color:var(--muted)">No diagnosis yet.</pre>
     </div>
   </div>
@@ -128,16 +128,63 @@ PROTOTYPE_HTML = """<!DOCTYPE html>
       div.innerHTML = html;
       box.appendChild(div);
     }
+    function handleSseFrame(frame, finalEl, finalTitle, state) {
+      const dataLines = frame.split(/\r?\n/).filter(l => l.startsWith('data:'));
+      if (!dataLines.length) return;
+      const payload = JSON.parse(dataLines.map(l => l.slice(5).trim()).join('\n'));
+      if (payload.type === 'status') {
+        addTrace('<b>[' + esc(payload.stage) + ']</b> ' + esc(payload.message));
+      } else if (payload.type === 'rewrite') {
+        addTrace('<b>Rewritten:</b> ' + esc(payload.rewritten_query), 'ok');
+      } else if (payload.type === 'plan') {
+        addTrace('<b>Plan:</b><br>' + payload.steps.map(esc).join('<br>'), 'ok');
+      } else if (payload.type === 'tool_call') {
+        addTrace('<b>Calling</b> <code>' + esc(payload.tool) + '</code> ' + esc(payload.arguments));
+      } else if (payload.type === 'tool_result') {
+        addTrace('<b>Result</b> <code>' + esc(payload.tool) + '</code> success=' + esc(payload.success) + ' (' + esc(payload.latency_ms) + 'ms)', payload.success ? 'ok' : 'err');
+      } else if (payload.type === 'draft') {
+        state.lastDraft = payload.diagnosis || '';
+        if (state.lastDraft) {
+          finalTitle.textContent = 'Draft Diagnosis (verifying with Critic...)';
+          finalEl.style.color = 'var(--text)';
+          finalEl.textContent = state.lastDraft;
+        }
+      } else if (payload.type === 'critique') {
+        addTrace('<b>Critic:</b> grounded=' + esc(payload.is_grounded) + ' — ' + esc(payload.feedback), payload.is_grounded ? 'ok' : 'warn');
+      } else if (payload.type === 'final') {
+        state.gotFinal = true;
+        finalTitle.textContent = 'Final Grounded Diagnosis';
+        finalEl.style.color = 'var(--text)';
+        finalEl.textContent = payload.diagnosis || state.lastDraft || 'Completed with no text output.';
+      } else if (payload.type === 'error') {
+        state.gotFinal = true;
+        addTrace('<b>Error:</b> ' + esc(payload.message), 'err');
+        finalTitle.textContent = 'Diagnosis Error';
+        finalEl.style.color = 'var(--err)';
+        finalEl.textContent = payload.message;
+      }
+    }
     async function runDiagnosis() {
       const btn = document.getElementById('runBtn');
       const query = document.getElementById('query').value.trim();
       const trace = document.getElementById('trace');
       const finalEl = document.getElementById('final');
+      const finalTitle = document.getElementById('finalTitle');
       if (!query) return;
+
       btn.disabled = true;
       trace.innerHTML = '';
+      finalTitle.textContent = 'Final Grounded Diagnosis';
       finalEl.style.color = 'var(--muted)';
-      finalEl.textContent = 'Investigating...';
+      const started = Date.now();
+      const state = { lastDraft: '', gotFinal: false };
+      const timer = setInterval(() => {
+        if (!state.gotFinal && !state.lastDraft) {
+          const secs = Math.floor((Date.now() - started) / 1000);
+          finalEl.textContent = 'Investigating... (' + secs + 's)';
+        }
+      }, 500);
+      finalEl.textContent = 'Investigating... (0s)';
 
       try {
         const res = await fetch('/api/v1/diagnose', {
@@ -145,38 +192,39 @@ PROTOTYPE_HTML = """<!DOCTYPE html>
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ query, stream: true }),
         });
+        if (!res.ok) {
+          throw new Error('HTTP ' + res.status + ': ' + (await res.text()));
+        }
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
         while (true) {
           const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const frames = buffer.split(/\\r?\\n\\r?\\n/);
-          buffer = frames.pop() || '';
+          if (value) buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split(/\r?\n\r?\n/);
+          buffer = done ? '' : (frames.pop() || '');
           for (const frame of frames) {
-            const dataLines = frame.split(/\\r?\\n/).filter(l => l.startsWith('data:'));
-            if (!dataLines.length) continue;
-            const payload = JSON.parse(dataLines.map(l => l.slice(5).trim()).join('\\n'));
-            if (payload.type === 'status') addTrace('<b>[' + esc(payload.stage) + ']</b> ' + esc(payload.message));
-            else if (payload.type === 'rewrite') addTrace('<b>Rewritten:</b> ' + esc(payload.rewritten_query), 'ok');
-            else if (payload.type === 'plan') addTrace('<b>Plan:</b><br>' + payload.steps.map(esc).join('<br>'), 'ok');
-            else if (payload.type === 'tool_call') addTrace('<b>Calling</b> <code>' + esc(payload.tool) + '</code> ' + esc(payload.arguments));
-            else if (payload.type === 'tool_result') addTrace('<b>Result</b> <code>' + esc(payload.tool) + '</code> success=' + esc(payload.success) + ' (' + esc(payload.latency_ms) + 'ms)', payload.success ? 'ok' : 'err');
-            else if (payload.type === 'critique') addTrace('<b>Critic:</b> grounded=' + esc(payload.is_grounded) + ' — ' + esc(payload.feedback), payload.is_grounded ? 'ok' : 'warn');
-            else if (payload.type === 'final') {
-              finalEl.style.color = 'var(--text)';
-              finalEl.textContent = payload.diagnosis;
-            } else if (payload.type === 'error') {
-              addTrace('<b>Error:</b> ' + esc(payload.message), 'err');
-              finalEl.style.color = 'var(--err)';
-              finalEl.textContent = payload.message;
-            }
+            if (frame.trim()) handleSseFrame(frame, finalEl, finalTitle, state);
+          }
+          if (done) {
+            if (buffer.trim()) handleSseFrame(buffer, finalEl, finalTitle, state);
+            break;
+          }
+        }
+        if (!state.gotFinal) {
+          finalTitle.textContent = state.lastDraft ? 'Final Grounded Diagnosis (from Draft)' : 'Final Grounded Diagnosis';
+          if (!state.lastDraft) {
+            finalEl.style.color = 'var(--warn)';
+            finalEl.textContent = 'Stream ended before final diagnosis arrived. Check trace above.';
           }
         }
       } catch (e) {
         addTrace('<b>Error:</b> ' + esc(e.message), 'err');
+        finalTitle.textContent = 'Diagnosis Error';
+        finalEl.style.color = 'var(--err)';
+        finalEl.textContent = e.message;
       } finally {
+        clearInterval(timer);
         btn.disabled = false;
       }
     }

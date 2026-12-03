@@ -199,4 +199,20 @@ async def synthesize_diagnosis(
             {"role": "user", "content": "\n\n".join(prompt_parts)},
         ],
     )
-    return (response.choices[0].message.content or "").strip()
+    text = (response.choices[0].message.content or "").strip()
+    if text:
+        return text
+
+    # Fallback if the model spent its budget on reasoning tokens without emitting content
+    summary_lines = [
+        "### Root Cause",
+        f"Automated investigation completed for: `{diagnostic_query}`.",
+        "",
+        "### Supporting Evidence",
+    ]
+    for item in evidence:
+        status = "OK" if item.get("success") else f"ERROR: {item.get('error')}"
+        summary_lines.append(
+            f"- **{item.get('tool_name')}** ({status}): `{json.dumps(item.get('data'), default=str)[:300]}`"
+        )
+    return "\n".join(summary_lines)
