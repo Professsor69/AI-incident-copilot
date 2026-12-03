@@ -47,3 +47,18 @@ def extract_json_payload(raw_text: str) -> Any:
     if fence_match:
         cleaned = fence_match.group(1).strip()
     return json.loads(cleaned)
+
+
+def extract_usage(response: Any) -> dict[str, int] | None:
+    """Safely extract token usage counts from a ChatCompletion response (or mock)."""
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return None
+    prompt = int(getattr(usage, "prompt_tokens", 0) or 0)
+    completion = int(getattr(usage, "completion_tokens", 0) or 0)
+    total = int(getattr(usage, "total_tokens", prompt + completion) or (prompt + completion))
+    return {
+        "prompt_tokens": prompt,
+        "completion_tokens": completion,
+        "total_tokens": total,
+    }
