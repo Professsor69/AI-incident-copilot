@@ -8,6 +8,7 @@ gets high-signal evidence without blowing up the context window.
 
 import sqlite3
 from collections import Counter
+from collections.abc import Sequence
 from datetime import datetime
 
 from agent.tools.common import (
@@ -42,7 +43,7 @@ def _resolve_table_end_time(
     return None
 
 
-def _percentile(sorted_values: list[int | float], pct: float) -> float:
+def _percentile(sorted_values: Sequence[int | float], pct: float) -> float:
     """Compute nearest-rank percentile on a non-empty sorted list."""
     if not sorted_values:
         return 0.0

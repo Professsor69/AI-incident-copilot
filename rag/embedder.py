@@ -88,7 +88,7 @@ class DenseSearch:
             ids=ids,
             embeddings=embeddings,
             documents=texts,
-            metadatas=metadatas,
+            metadatas=metadatas,  # type: ignore[arg-type]
         )
 
     def get_all_chunks(self) -> list[dict]:
@@ -129,7 +129,7 @@ class DenseSearch:
         query_vector = model.encode(query).tolist()
 
         results = self.collection.query(
-            query_embeddings=[query_vector],
+            query_embeddings=[query_vector],  # type: ignore[arg-type]
             n_results=min(top_k, total),
         )
 

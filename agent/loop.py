@@ -279,6 +279,7 @@ if __name__ == "__main__":
         )
         sys.exit(0)
     raw_input_query = " ".join(sys.argv[1:])
-    if sys.stdout.encoding != "utf-8":
-        sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+    reconfigure_fn = getattr(sys.stdout, "reconfigure", None)
+    if sys.stdout.encoding != "utf-8" and callable(reconfigure_fn):
+        reconfigure_fn(encoding="utf-8")
     asyncio.run(_cli_main(raw_input_query))

@@ -9,7 +9,7 @@ synthesizes a structured, evidence-backed incident diagnosis.
 import json
 import time
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, cast
 
 from openai import AsyncOpenAI
 
@@ -92,13 +92,13 @@ async def execute_plan(
         response = await client.chat.completions.create(
             model=model,
             temperature=0.1,
-            tools=tools,  # type: ignore[arg-type]
+            tools=cast(Any, tools),
             tool_choice="auto",
-            messages=messages,  # type: ignore[arg-type]
+            messages=cast(Any, messages),
         )
         elapsed_ms = (time.perf_counter() - started) * 1000.0
         msg = response.choices[0].message
-        tool_calls = msg.tool_calls or []
+        tool_calls: list[Any] = [tc for tc in (msg.tool_calls or []) if hasattr(tc, "function")]
 
         if trace is not None:
             trace.record_generation(
