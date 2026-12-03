@@ -11,8 +11,21 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.main import app
+from api.middleware.cache import ResponseCache
+from api.middleware.rate_limit import SlidingWindowRateLimiter
+from api.routes import diagnose as diagnose_route
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _reset_route_middleware(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(diagnose_route, "response_cache", ResponseCache(ttl_seconds=0))
+    monkeypatch.setattr(
+        diagnose_route,
+        "rate_limiter",
+        SlidingWindowRateLimiter(max_requests=100, window_seconds=60),
+    )
 
 
 class TestPrototypeUI:
