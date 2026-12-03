@@ -7,12 +7,14 @@ synthesizes a structured, evidence-backed incident diagnosis.
 """
 
 import json
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from openai import AsyncOpenAI
 
-from agent.llm import get_async_llm_client
+from agent.llm import extract_usage, get_async_llm_client
+from agent.observability import DiagnosticTrace
 from agent.tools.router import execute_tool_async, get_openai_tools
 
 EXECUTOR_SYSTEM_PROMPT = """You are an autonomous SRE diagnostic executor.
@@ -58,6 +60,7 @@ async def execute_plan(
     on_event: Callable[[dict[str, Any]], Awaitable[None] | None] | None = None,
     feedback: str | None = None,
     prior_evidence: list[dict[str, Any]] | None = None,
+    trace: DiagnosticTrace | None = None,
 ) -> list[dict[str, Any]]:
     """Execute a diagnostic plan via LLM tool calling and return collected evidence."""
     if client is None or model is None:
@@ -85,6 +88,7 @@ async def execute_plan(
     ]
 
     for round_idx in range(1, max_rounds + 1):
+        started = time.perf_counter()
         response = await client.chat.completions.create(
             model=model,
             temperature=0.1,
@@ -92,8 +96,19 @@ async def execute_plan(
             tool_choice="auto",
             messages=messages,  # type: ignore[arg-type]
         )
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
         msg = response.choices[0].message
         tool_calls = msg.tool_calls or []
+
+        if trace is not None:
+            trace.record_generation(
+                name=f"executor_round_{round_idx}",
+                model=model,
+                input_data={"round": round_idx, "message_count": len(messages)},
+                output_data={"tool_calls": [tc.function.name for tc in tool_calls]},
+                usage=extract_usage(response),
+                latency_ms=elapsed_ms,
+            )
 
         if not tool_calls:
             break
@@ -129,6 +144,16 @@ async def execute_plan(
             )
 
             result = await execute_tool_async(tool_name, raw_args)
+            if trace is not None:
+                trace.record_tool_span(
+                    tool_name=result.tool_name,
+                    arguments=raw_args,
+                    output_data=result.data,
+                    success=result.success,
+                    latency_ms=result.latency_ms,
+                    error=result.error,
+                )
+
             entry = {
                 "round": round_idx,
                 "tool_name": result.tool_name,
@@ -175,6 +200,7 @@ async def synthesize_diagnosis(
     client: AsyncOpenAI | None = None,
     model: str | None = None,
     feedback: str | None = None,
+    trace: DiagnosticTrace | None = None,
 ) -> str:
     """Synthesize a grounded Markdown diagnosis strictly from collected tool evidence."""
     if client is None or model is None:
@@ -190,6 +216,7 @@ async def synthesize_diagnosis(
     if feedback:
         prompt_parts.append(f"Critic Feedback to Resolve:\n{feedback}")
 
+    started = time.perf_counter()
     response = await client.chat.completions.create(
         model=model,
         temperature=0.1,
@@ -199,20 +226,31 @@ async def synthesize_diagnosis(
             {"role": "user", "content": "\n\n".join(prompt_parts)},
         ],
     )
+    elapsed_ms = (time.perf_counter() - started) * 1000.0
     text = (response.choices[0].message.content or "").strip()
-    if text:
-        return text
 
-    # Fallback if the model spent its budget on reasoning tokens without emitting content
-    summary_lines = [
-        "### Root Cause",
-        f"Automated investigation completed for: `{diagnostic_query}`.",
-        "",
-        "### Supporting Evidence",
-    ]
-    for item in evidence:
-        status = "OK" if item.get("success") else f"ERROR: {item.get('error')}"
-        summary_lines.append(
-            f"- **{item.get('tool_name')}** ({status}): `{json.dumps(item.get('data'), default=str)[:300]}`"
+    if not text:
+        summary_lines = [
+            "### Root Cause",
+            f"Automated investigation completed for: `{diagnostic_query}`.",
+            "",
+            "### Supporting Evidence",
+        ]
+        for item in evidence:
+            status = "OK" if item.get("success") else f"ERROR: {item.get('error')}"
+            summary_lines.append(
+                f"- **{item.get('tool_name')}** ({status}): `{json.dumps(item.get('data'), default=str)[:300]}`"
+            )
+        text = "\n".join(summary_lines)
+
+    if trace is not None:
+        trace.record_generation(
+            name="synthesizer",
+            model=model,
+            input_data={"diagnostic_query": diagnostic_query, "evidence_count": len(evidence)},
+            output_data={"diagnosis_preview": text[:500]},
+            usage=extract_usage(response),
+            latency_ms=elapsed_ms,
         )
-    return "\n".join(summary_lines)
+
+    return text

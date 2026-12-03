@@ -6,10 +6,12 @@ preventing erratic tool selection in a naive ReAct loop.
 """
 
 import json
+import time
 
 from openai import AsyncOpenAI
 
-from agent.llm import extract_json_payload, get_async_llm_client
+from agent.llm import extract_json_payload, extract_usage, get_async_llm_client
+from agent.observability import DiagnosticTrace
 
 PLANNER_SYSTEM_PROMPT = """You are a senior SRE planning an automated incident investigation.
 Available tools:
@@ -37,6 +39,7 @@ async def generate_plan(
     diagnostic_query: str,
     client: AsyncOpenAI | None = None,
     model: str | None = None,
+    trace: DiagnosticTrace | None = None,
 ) -> list[str]:
     """Generate a structured diagnostic plan from a formal query."""
     if client is None or model is None:
@@ -44,6 +47,7 @@ async def generate_plan(
         client = client or resolved_client
         model = model or resolved_model
 
+    started = time.perf_counter()
     response = await client.chat.completions.create(
         model=model,
         temperature=0.1,
@@ -53,17 +57,30 @@ async def generate_plan(
             {"role": "user", "content": diagnostic_query},
         ],
     )
+    elapsed_ms = (time.perf_counter() - started) * 1000.0
     raw = (response.choices[0].message.content or "").strip()
 
+    steps: list[str] = []
     try:
         parsed = extract_json_payload(raw)
         if isinstance(parsed, dict) and isinstance(parsed.get("steps"), list):
             parsed = parsed["steps"]
         if isinstance(parsed, list):
-            steps = [str(item).strip() for item in parsed if str(item).strip()]
-            if steps:
-                return steps[:6]
+            steps = [str(item).strip() for item in parsed if str(item).strip()][:6]
     except (json.JSONDecodeError, TypeError, ValueError):
-        pass
+        steps = []
 
-    return _default_plan(diagnostic_query)
+    if not steps:
+        steps = _default_plan(diagnostic_query)
+
+    if trace is not None:
+        trace.record_generation(
+            name="planner",
+            model=model,
+            input_data={"diagnostic_query": diagnostic_query},
+            output_data={"steps": steps},
+            usage=extract_usage(response),
+            latency_ms=elapsed_ms,
+        )
+
+    return steps

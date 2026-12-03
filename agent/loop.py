@@ -1,12 +1,12 @@
 """
-Main Agentic Reasoning Loop — Phase 5
+Main Agentic Reasoning Loop — Phase 5 + Phase 7 Observability
 
 Orchestrates the full Plan-and-Solve + Reflexion pipeline:
     1. Query Rewriter    (Phase 5.1)
     2. Multi-Step Planner (Phase 5.2)
     3. Execution Node    (Phase 5.3)
     4. Reflexion/Critic  (Phase 5.4)
-    5. Grounded Final Diagnosis
+    5. Grounded Final Diagnosis + Langfuse Trace (Phase 7)
 
 Supports both structured SSE streaming (`stream_diagnosis_events`) and
 CLI execution (`poetry run python -m agent.loop "Checkout is failing..."`).
@@ -22,6 +22,7 @@ from openai import AsyncOpenAI
 from agent.critic import critique_diagnosis
 from agent.executor import execute_plan, synthesize_diagnosis
 from agent.llm import get_async_llm_client
+from agent.observability import DiagnosticTrace, start_diagnostic_trace
 from agent.planner import generate_plan
 from agent.rewriter import rewrite_query
 
@@ -33,6 +34,7 @@ async def _run_execution_streaming(
     model: str,
     feedback: str | None = None,
     prior_evidence: list[dict[str, Any]] | None = None,
+    trace: DiagnosticTrace | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """Run `execute_plan` while yielding live tool_call/tool_result events."""
     queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
@@ -50,6 +52,7 @@ async def _run_execution_streaming(
                 on_event=_on_event,
                 feedback=feedback,
                 prior_evidence=prior_evidence,
+                trace=trace,
             )
         finally:
             await queue.put(None)
@@ -85,12 +88,14 @@ async def stream_diagnosis_events(
             yield {"type": "error", "message": str(exc)}
             return
 
+    trace = start_diagnostic_trace(raw_query, model=model)
+
     yield {
         "type": "status",
         "stage": "rewriting",
         "message": "Rewriting incident query...",
     }
-    rewritten_query = await rewrite_query(raw_query, client=client, model=model)
+    rewritten_query = await rewrite_query(raw_query, client=client, model=model, trace=trace)
     yield {"type": "rewrite", "rewritten_query": rewritten_query}
 
     yield {
@@ -98,7 +103,7 @@ async def stream_diagnosis_events(
         "stage": "planning",
         "message": "Generating multi-step investigation plan...",
     }
-    plan = await generate_plan(rewritten_query, client=client, model=model)
+    plan = await generate_plan(rewritten_query, client=client, model=model, trace=trace)
     yield {"type": "plan", "steps": plan}
 
     yield {
@@ -107,7 +112,7 @@ async def stream_diagnosis_events(
         "message": "Executing diagnostic tools against telemetry, deploys, and runbooks...",
     }
     evidence: list[dict[str, Any]] = []
-    async for evt in _run_execution_streaming(plan, rewritten_query, client, model):
+    async for evt in _run_execution_streaming(plan, rewritten_query, client, model, trace=trace):
         if evt["type"] == "_evidence":
             evidence = evt["evidence"]
         else:
@@ -119,6 +124,7 @@ async def stream_diagnosis_events(
         evidence=evidence,
         client=client,
         model=model,
+        trace=trace,
     )
     yield {"type": "draft", "diagnosis": diagnosis}
 
@@ -135,6 +141,7 @@ async def stream_diagnosis_events(
             evidence=evidence,
             client=client,
             model=model,
+            trace=trace,
         )
         yield {
             "type": "critique",
@@ -158,6 +165,7 @@ async def stream_diagnosis_events(
             model,
             feedback=feedback,
             prior_evidence=evidence,
+            trace=trace,
         ):
             if evt["type"] == "_evidence":
                 evidence = evt["evidence"]
@@ -171,7 +179,14 @@ async def stream_diagnosis_events(
             client=client,
             model=model,
             feedback=feedback,
+            trace=trace,
         )
+
+    trace.finish(
+        diagnosis=diagnosis,
+        is_grounded=is_grounded,
+        critique_feedback=feedback,
+    )
 
     yield {
         "type": "final",
@@ -181,6 +196,7 @@ async def stream_diagnosis_events(
         "is_grounded": is_grounded,
         "critique_feedback": feedback,
         "diagnosis": diagnosis,
+        "telemetry": trace.summary(),
     }
 
 
@@ -245,6 +261,12 @@ async def _cli_main(query: str) -> None:
             print("\n" + "=" * 60)
             print(event["diagnosis"])
             print("=" * 60)
+            t = event.get("telemetry", {})
+            print(
+                f"[TELEMETRY] trace={t.get('trace_id')} | llm_calls={t.get('llm_calls')} | "
+                f"tool_calls={t.get('tool_calls')} | tokens={t.get('total_tokens')} | "
+                f"total={t.get('total_duration_ms')}ms | langfuse={t.get('langfuse_enabled')}"
+            )
         elif etype == "error":
             print(f"[ERROR] {event['message']}", file=sys.stderr)
             sys.exit(1)

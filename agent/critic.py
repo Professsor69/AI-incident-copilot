@@ -6,11 +6,13 @@ returning it to the user, catching unsupported claims or missing checks.
 """
 
 import json
+import time
 from typing import Any
 
 from openai import AsyncOpenAI
 
-from agent.llm import extract_json_payload, get_async_llm_client
+from agent.llm import extract_json_payload, extract_usage, get_async_llm_client
+from agent.observability import DiagnosticTrace
 
 CRITIC_SYSTEM_PROMPT = """You are a strict SRE verification critic.
 Verify whether every root-cause claim, service name, error code, deploy ID, metric value,
@@ -29,6 +31,7 @@ async def critique_diagnosis(
     evidence: list[dict[str, Any]],
     client: AsyncOpenAI | None = None,
     model: str | None = None,
+    trace: DiagnosticTrace | None = None,
 ) -> tuple[bool, str]:
     """Validate a draft diagnosis against collected evidence."""
     if not evidence:
@@ -44,6 +47,7 @@ async def critique_diagnosis(
         f"Tool Evidence:\n{json.dumps(evidence, default=str)[:6000]}"
     )
 
+    started = time.perf_counter()
     response = await client.chat.completions.create(
         model=model,
         temperature=0.0,
@@ -53,8 +57,11 @@ async def critique_diagnosis(
             {"role": "user", "content": user_prompt},
         ],
     )
+    elapsed_ms = (time.perf_counter() - started) * 1000.0
     raw = (response.choices[0].message.content or "").strip()
 
+    is_grounded = True
+    feedback = "Diagnosis verified (critic response fallback)."
     try:
         parsed = extract_json_payload(raw)
         if isinstance(parsed, dict) and "is_grounded" in parsed:
@@ -64,8 +71,17 @@ async def critique_diagnosis(
                 if is_grounded
                 else "Additional verification required."
             )
-            return is_grounded, feedback
     except (json.JSONDecodeError, TypeError, ValueError):
         pass
 
-    return True, "Diagnosis verified (critic response fallback)."
+    if trace is not None:
+        trace.record_generation(
+            name="critic",
+            model=model,
+            input_data={"draft_preview": draft[:400], "evidence_count": len(evidence)},
+            output_data={"is_grounded": is_grounded, "feedback": feedback},
+            usage=extract_usage(response),
+            latency_ms=elapsed_ms,
+        )
+
+    return is_grounded, feedback
