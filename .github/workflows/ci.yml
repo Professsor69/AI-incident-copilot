@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: ["main", "develop", "feature/**"]
+    branches: ["master", "main", "develop", "feature/**"]
   pull_request:
-    branches: ["main"]
+    branches: ["master", "main"]
 
 jobs:
   lint:
@@ -25,12 +25,12 @@ jobs:
         with:
           version: "2.4.1"
           virtualenvs-create: true
-          virtualenvs-in-project: true  # Matches [tool.poetry.virtualenvs] in-project = true
+          virtualenvs-in-project: true
 
       - name: Cache Poetry virtualenv
         uses: actions/cache@v4
         with:
-          path: .venv  # Reliable: virtualenvs.in-project=true guarantees this path
+          path: .venv
           key: venv-${{ runner.os }}-py3.12-${{ hashFiles('**/pyproject.toml') }}
           restore-keys: |
             venv-${{ runner.os }}-py3.12-
@@ -114,14 +114,37 @@ jobs:
       - name: Run tests
         run: poetry run pytest tests/ -v
 
-  # NOTE: The eval-harness job is added in Phase 9 once the evaluation
-  # harness is built. It will fail the build if accuracy < 85%.
-  # eval-harness:
-  #   name: Eval Harness (Accuracy Gate)
-  #   runs-on: ubuntu-latest
-  #   needs: [lint, type-check, test]
-  #   if: github.ref == 'refs/heads/main'
-  #   steps:
-  #     - ...
-  #     - name: Run evaluation harness
-  #       run: poetry run python eval/run_evals.py --fail-threshold 0.85
+  eval-harness:
+    name: Eval Harness (Retrieval Accuracy Gate)
+    runs-on: ubuntu-latest
+    needs: [lint, type-check, test]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Poetry
+        uses: snok/install-poetry@v1
+        with:
+          version: "2.4.1"
+          virtualenvs-create: true
+          virtualenvs-in-project: true
+
+      - name: Cache Poetry virtualenv
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: venv-${{ runner.os }}-py3.12-${{ hashFiles('**/pyproject.toml') }}
+          restore-keys: |
+            venv-${{ runner.os }}-py3.12-
+
+      - name: Install dependencies
+        run: poetry install --with dev --no-root
+
+      - name: Run Hybrid RAG retrieval accuracy gate (>= 85%)
+        run: poetry run python eval/run_evals.py --mode retrieval --fail-threshold 0.85
