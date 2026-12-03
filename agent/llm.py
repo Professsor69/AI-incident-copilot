@@ -31,7 +31,12 @@ def get_async_llm_client(
             "or xAI Grok key (XAI_API_KEY=xai-...) into .env and restart."
         )
 
-    client = AsyncOpenAI(api_key=final_key, base_url=final_base)
+    client = AsyncOpenAI(
+        api_key=final_key,
+        base_url=final_base,
+        timeout=30.0,
+        max_retries=2,
+    )
     return client, final_model
 
 

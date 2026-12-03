@@ -9,7 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 XAI_BASE_URL = "https://api.x.ai/v1"
-DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 DEFAULT_XAI_MODEL = "grok-3-mini"
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 
@@ -107,11 +107,17 @@ class Settings(BaseSettings):
 
         # Auto-align default model when user switches keys without changing model name
         model = configured_model
-        if base_url == GROQ_BASE_URL and (not model or model.startswith(("gpt-", "grok-"))):
+        if base_url == GROQ_BASE_URL and (
+            not model or model.startswith(("gpt-", "grok-", "llama-3.3"))
+        ):
             model = DEFAULT_GROQ_MODEL
-        elif base_url == XAI_BASE_URL and (not model or model.startswith(("gpt-", "llama-"))):
+        elif base_url == XAI_BASE_URL and (
+            not model or model.startswith(("gpt-", "llama-", "openai/"))
+        ):
             model = DEFAULT_XAI_MODEL
-        elif base_url is None and (not model or model.startswith(("llama-", "grok-"))):
+        elif base_url is None and (
+            not model or model.startswith(("llama-", "grok-", "openai/", "qwen/"))
+        ):
             model = DEFAULT_OPENAI_MODEL
 
         return api_key, base_url, model

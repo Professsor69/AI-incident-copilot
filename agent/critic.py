@@ -41,13 +41,13 @@ async def critique_diagnosis(
 
     user_prompt = (
         f"Draft Diagnosis:\n{draft}\n\n"
-        f"Tool Evidence:\n{json.dumps(evidence, indent=2, default=str)[:10000]}"
+        f"Tool Evidence:\n{json.dumps(evidence, default=str)[:6000]}"
     )
 
     response = await client.chat.completions.create(
         model=model,
         temperature=0.0,
-        max_tokens=250,
+        max_tokens=800,
         messages=[
             {"role": "system", "content": CRITIC_SYSTEM_PROMPT},
             {"role": "user", "content": user_prompt},

@@ -24,7 +24,7 @@ Follow the provided investigation plan using the available tools:
 
 Rules:
 - Always gather real evidence with tool calls before concluding.
-- Pass `reference_time` (ISO-8601, e.g. '2026-10-14T14:05:00') whenever an incident time is mentioned. If no time is given, omit `reference_time` so tools use the latest dataset timestamp.
+- Pass `reference_time` (ISO-8601) set 5–10 minutes AFTER the reported incident start (e.g. if an incident started around 14:00, pass `2026-10-14T14:05:00` with `time_window_minutes=30`) so the lookback window captures both pre-incident baseline and post-onset errors. If no time is given, omit `reference_time` so tools use the latest dataset timestamp.
 - Correlate logs, system metrics, deploy history, and runbook guidance.
 - Once you have sufficient evidence from logs, metrics, deploys, and runbooks, stop calling tools and summarize what you found."""
 
@@ -185,7 +185,7 @@ async def synthesize_diagnosis(
     prompt_parts = [
         f"Incident Query: {diagnostic_query}",
         "Plan Executed:\n" + "\n".join(plan),
-        "Collected Tool Evidence:\n" + json.dumps(evidence, indent=2, default=str)[:12000],
+        "Collected Tool Evidence:\n" + json.dumps(evidence, default=str)[:7000],
     ]
     if feedback:
         prompt_parts.append(f"Critic Feedback to Resolve:\n{feedback}")
@@ -193,7 +193,7 @@ async def synthesize_diagnosis(
     response = await client.chat.completions.create(
         model=model,
         temperature=0.1,
-        max_tokens=900,
+        max_tokens=2048,
         messages=[
             {"role": "system", "content": SYNTHESIS_SYSTEM_PROMPT},
             {"role": "user", "content": "\n\n".join(prompt_parts)},

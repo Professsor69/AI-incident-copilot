@@ -35,7 +35,7 @@ async def rewrite_query(
     response = await client.chat.completions.create(
         model=model,
         temperature=0.1,
-        max_tokens=200,
+        max_tokens=512,
         messages=[
             {"role": "system", "content": REWRITER_SYSTEM_PROMPT},
             {"role": "user", "content": cleaned},

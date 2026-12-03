@@ -43,7 +43,7 @@ class TestProviderResolution:
         key, base_url, model = s.resolve_llm_credentials()
         assert key == "gsk_test_123"
         assert base_url == GROQ_BASE_URL
-        assert model == "llama-3.3-70b-versatile"
+        assert model == "openai/gpt-oss-120b"
 
     def test_detects_xai_grok_key(self) -> None:
         s = Settings(

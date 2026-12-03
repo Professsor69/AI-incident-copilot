@@ -47,7 +47,7 @@ async def generate_plan(
     response = await client.chat.completions.create(
         model=model,
         temperature=0.1,
-        max_tokens=350,
+        max_tokens=900,
         messages=[
             {"role": "system", "content": PLANNER_SYSTEM_PROMPT},
             {"role": "user", "content": diagnostic_query},
