@@ -12,7 +12,7 @@ classifiers = [
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3.12",
 ]
-packages = [{include = "api"}, {include = "agent"}, {include = "rag"}]
+packages = [{include = "api"}, {include = "agent"}, {include = "rag"}, {include = "eval"}]
 
 [tool.poetry.dependencies]
 python = "^3.12"

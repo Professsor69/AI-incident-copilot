@@ -43,6 +43,7 @@ ENV PATH="/app/.venv/bin:$PATH"
 COPY api /app/api
 COPY agent /app/agent
 COPY rag /app/rag
+COPY eval /app/eval
 COPY data /app/data
 
 EXPOSE 8000
