@@ -3,528 +3,886 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI Incident Copilot — Autonomous SRE Console</title>
+  <title>AI Incident Copilot // Autonomous SRE Console</title>
   <style>
     :root {
-      --bg: #070b14;
-      --bg-elev: #0d1424;
-      --bg-card: rgba(15, 23, 42, 0.82);
-      --bg-soft: rgba(30, 41, 59, 0.52);
-      --border: rgba(148, 163, 184, 0.16);
-      --border-strong: rgba(99, 102, 241, 0.45);
-      --text: #f1f5f9;
-      --text-dim: #94a3b8;
-      --text-muted: #64748b;
-      --primary: #6366f1;
-      --primary-2: #38bdf8;
-      --ok: #10b981;
-      --ok-bg: rgba(16, 185, 129, 0.12);
-      --warn: #f59e0b;
-      --warn-bg: rgba(245, 158, 11, 0.12);
-      --err: #ef4444;
-      --err-bg: rgba(239, 68, 68, 0.12);
-      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --sans: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      --bg: #0c0d10;
+      --bg-grid: #15171c;
+      --panel-dark: #090a0d;
+      --panel-mid: #12141a;
+      --panel-white: #f8f9fa;
+      --ink-white: #f4f5f7;
+      --ink-dim: #9aa0ad;
+      --ink-muted: #656b78;
+      --ink-black: #0a0b0e;
+      --border-dark: #2a2d36;
+      --border-bright: #e4e6eb;
+      --cyan: #00e5ff;
+      --green: #22ff66;
+      --green-dark: #07190d;
+      --yellow: #ffe600;
+      --red: #ff3333;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: "Inter", ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
     }
 
     * { box-sizing: border-box; }
-    html, body { height: 100%; }
+    html, body { height: 100%; margin: 0; }
     body {
-      margin: 0;
       font-family: var(--sans);
-      color: var(--text);
-      background:
-        radial-gradient(900px 420px at 10% -8%, rgba(99, 102, 241, 0.18), transparent 60%),
-        radial-gradient(760px 380px at 92% 0%, rgba(56, 189, 248, 0.13), transparent 55%),
-        var(--bg);
-      line-height: 1.5;
+      color: var(--ink-white);
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 28px 28px;
+      line-height: 1.45;
     }
 
-    .shell {
-      max-width: 1320px;
-      margin: 0 auto;
-      padding: 20px 24px 36px;
+    /* App Shell */
+    .layout {
+      display: grid;
+      grid-template-columns: 230px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
     }
 
-    /* Top Header */
+    /* Left Sidebar */
+    .sidebar {
+      background: #08090b;
+      border-right: 1px solid var(--border-dark);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 18px 14px;
+    }
+    .brand-box {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border-dark);
+      margin-bottom: 16px;
+    }
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      background: var(--panel-white);
+      color: var(--ink-black);
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-weight: 900;
+      font-size: 0.9rem;
+      letter-spacing: -0.04em;
+    }
+    .brand-name {
+      font-weight: 800;
+      font-size: 0.98rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .brand-ver {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--ink-muted);
+      letter-spacing: 0.08em;
+    }
+
+    .nav-group { display: flex; flex-direction: column; gap: 6px; }
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-dim);
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-align: left;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .nav-btn:hover { color: var(--ink-white); border-color: var(--border-dark); }
+    .nav-btn.active {
+      background: var(--panel-white);
+      color: var(--ink-black);
+      border-color: var(--panel-white);
+    }
+    .nav-count {
+      background: var(--red);
+      color: #fff;
+      padding: 1px 6px;
+      font-size: 0.68rem;
+      font-family: var(--mono);
+    }
+
+    .sidebar-foot {
+      border-top: 1px solid var(--border-dark);
+      padding-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sys-label {
+      font-family: var(--mono);
+      font-size: 0.66rem;
+      color: var(--ink-muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .operator-card {
+      border: 1px solid var(--border-dark);
+      background: var(--panel-dark);
+      padding: 9px 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .op-avatar {
+      width: 28px;
+      height: 28px;
+      background: #1b1e26;
+      border: 1px solid var(--green);
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--green);
+    }
+    .op-name { font-family: var(--mono); font-size: 0.74rem; font-weight: 700; }
+    .op-id { font-family: var(--mono); font-size: 0.65rem; color: var(--ink-muted); }
+
+    /* Main Workspace */
+    .main {
+      padding: 18px 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    /* Top Command Bar */
     .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
-      padding: 14px 18px;
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      backdrop-filter: blur(12px);
-      margin-bottom: 20px;
+      gap: 14px;
+      padding-bottom: 14px;
+      border-bottom: 3px solid var(--panel-white);
       flex-wrap: wrap;
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    .logo {
-      width: 36px;
-      height: 36px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, var(--primary), var(--primary-2));
-      display: grid;
-      place-items: center;
-      font-weight: 800;
-      font-size: 0.95rem;
-      color: #fff;
-      box-shadow: 0 6px 20px rgba(99, 102, 241, 0.35);
-    }
-    .brand h1 {
+    .page-title {
       margin: 0;
-      font-size: 1.12rem;
-      font-weight: 700;
-      letter-spacing: -0.01em;
+      font-size: 1.5rem;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      line-height: 1.1;
     }
-    .brand p {
-      margin: 1px 0 0;
-      font-size: 0.8rem;
-      color: var(--text-dim);
-    }
-    .topbar-right {
+    .topbar-meta {
       display: flex;
       align-items: center;
       gap: 10px;
       flex-wrap: wrap;
     }
-    .pill {
+    .status-block {
+      background: var(--green);
+      color: var(--ink-black);
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 7px 12px;
+      letter-spacing: 0.05em;
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      padding: 5px 11px;
-      border-radius: 999px;
-      font-size: 0.76rem;
-      font-weight: 500;
-      border: 1px solid var(--border);
-      background: var(--bg-soft);
-      color: var(--text-dim);
-      text-decoration: none;
+      text-transform: uppercase;
     }
-    .pill:hover { border-color: var(--border-strong); color: var(--text); }
-    .dot {
+    .status-dot {
       width: 7px;
       height: 7px;
-      border-radius: 50%;
-      background: var(--ok);
-      box-shadow: 0 0 8px var(--ok);
+      background: var(--ink-black);
+      display: inline-block;
     }
-
-    /* Two-column Workspace */
-    .grid {
-      display: grid;
-      grid-template-columns: minmax(360px, 0.92fr) minmax(420px, 1.18fr);
-      gap: 18px;
-      align-items: start;
+    .session-meta {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--ink-dim);
+      line-height: 1.3;
     }
-    @media (max-width: 980px) {
-      .grid { grid-template-columns: 1fr; }
-    }
-
-    .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px;
-      backdrop-filter: blur(12px);
-    }
-    .stack { display: flex; flex-direction: column; gap: 16px; }
-
-    .card-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 12px;
-    }
-    .card-title {
-      font-size: 0.85rem;
-      font-weight: 600;
+    .btn-outline {
+      border: 1px solid var(--border-bright);
+      background: var(--panel-dark);
+      color: var(--ink-white);
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 9px 14px;
+      cursor: pointer;
+      letter-spacing: 0.05em;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--text-dim);
-      margin: 0;
     }
+    .btn-outline:hover { background: #1a1d26; }
+    .btn-cyan {
+      border: 1px solid var(--cyan);
+      background: var(--cyan);
+      color: var(--ink-black);
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      font-weight: 800;
+      padding: 9px 16px;
+      cursor: pointer;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .btn-cyan:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-cyan:disabled { opacity: 0.55; cursor: not-allowed; }
 
-    /* Prompt Box & Presets */
-    textarea {
-      width: 100%;
-      min-height: 88px;
-      padding: 12px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: #080d1a;
-      color: var(--text);
-      font-family: var(--sans);
-      font-size: 0.94rem;
-      resize: vertical;
-      outline: none;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    /* 4-Card KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
     }
-    textarea:focus {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+    @media (max-width: 1080px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
-    .controls {
+    @media (max-width: 560px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+    .kpi-white {
+      background: var(--panel-white);
+      color: var(--ink-black);
+      border: 1px solid var(--panel-white);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 112px;
+    }
+    .kpi-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      margin-top: 12px;
-      flex-wrap: wrap;
-    }
-    .hint { font-size: 0.78rem; color: var(--text-muted); }
-    .btn-primary {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      border: none;
-      border-radius: 10px;
-      padding: 10px 18px;
-      font-weight: 600;
-      font-size: 0.88rem;
-      color: #fff;
-      cursor: pointer;
-      background: linear-gradient(135deg, var(--primary), #4f46e5);
-      box-shadow: 0 6px 18px rgba(99, 102, 241, 0.28);
-      transition: transform 0.1s ease, opacity 0.15s ease;
-    }
-    .btn-primary:hover:not(:disabled) { transform: translateY(-1px); }
-    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-ghost {
-      background: var(--bg-soft);
-      color: var(--text-dim);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 5px 10px;
-      font-size: 0.78rem;
-      font-weight: 500;
-      cursor: pointer;
-    }
-    .btn-ghost:hover { color: var(--text); border-color: var(--border-strong); }
-
-    .presets {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
-      margin-top: 14px;
-    }
-    @media (max-width: 540px) {
-      .presets { grid-template-columns: 1fr; }
-    }
-    .preset {
-      text-align: left;
-      padding: 9px 11px;
-      border-radius: 9px;
-      background: rgba(15, 23, 42, 0.72);
-      border: 1px solid var(--border);
-      color: var(--text);
-      cursor: pointer;
-      transition: border-color 0.15s ease, background 0.15s ease;
-    }
-    .preset:hover {
-      border-color: var(--border-strong);
-      background: rgba(30, 41, 59, 0.7);
-    }
-    .preset-code {
-      display: block;
       font-family: var(--mono);
       font-size: 0.72rem;
-      color: var(--primary-2);
-      margin-bottom: 2px;
+      font-weight: 700;
+      color: #4b5563;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
     }
-    .preset-label {
-      display: block;
-      font-size: 0.81rem;
-      color: var(--text-dim);
+    .kpi-val-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin: 8px 0 4px;
+    }
+    .kpi-val {
+      font-family: var(--mono);
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1;
+    }
+    .tag {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 6px;
+      text-transform: uppercase;
+      border: 1px solid var(--ink-black);
+    }
+    .tag-green { background: var(--green); color: var(--ink-black); }
+    .tag-yellow { background: var(--yellow); color: var(--ink-black); }
+    .tag-cyan { background: var(--cyan); color: var(--ink-black); border-color: var(--cyan); }
+    .tag-red { background: var(--red); color: #fff; border-color: var(--red); }
+    .tag-null { background: #fff; color: #374151; }
+    .kpi-foot {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: #6b7280;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
     }
 
-    /* Pipeline Stepper */
+    .kpi-status {
+      background: var(--green-dark);
+      border: 2px solid var(--green);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 112px;
+      color: var(--green);
+    }
+    .kpi-status.running { background: #191605; border-color: var(--yellow); color: var(--yellow); }
+    .kpi-status.err { background: #1d0909; border-color: var(--red); color: var(--red); }
+    .kpi-status-word {
+      font-size: 1.55rem;
+      font-weight: 900;
+      font-style: italic;
+      color: #fff;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      margin: 6px 0;
+    }
+
+    /* Main Split Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.38fr) minmax(320px, 0.92fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+    .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+    /* Framed Dark Telemetry Box */
+    .stream-box {
+      position: relative;
+      background: var(--panel-dark);
+      border: 1px solid var(--border-bright);
+      padding: 16px;
+    }
+    .stream-tab {
+      display: inline-block;
+      background: var(--panel-white);
+      color: var(--ink-black);
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      letter-spacing: 0.06em;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+    .stream-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .stream-heading {
+      font-weight: 800;
+      font-size: 1rem;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 76px;
+      padding: 10px 12px;
+      background: #040507;
+      border: 1px solid var(--border-dark);
+      color: var(--ink-white);
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      resize: vertical;
+      outline: none;
+    }
+    textarea:focus { border-color: var(--cyan); }
+
+    /* Stepper */
     .stepper {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 6px;
+      margin-top: 10px;
     }
     .step {
-      padding: 8px 6px;
-      border-radius: 8px;
+      padding: 6px 4px;
+      border: 1px solid var(--border-dark);
+      background: #0c0e13;
+      color: var(--ink-muted);
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      font-weight: 700;
       text-align: center;
-      font-size: 0.74rem;
-      font-weight: 600;
-      border: 1px solid var(--border);
-      background: #0a101e;
-      color: var(--text-muted);
-      transition: all 0.15s ease;
+      text-transform: uppercase;
     }
-    .step.active {
-      color: #fff;
-      border-color: var(--primary);
-      background: rgba(99, 102, 241, 0.18);
+    .step.active { border-color: var(--cyan); color: var(--cyan); background: rgba(0, 229, 255, 0.08); }
+    .step.done { border-color: var(--green); color: var(--green); background: rgba(34, 255, 102, 0.08); }
+
+    /* Signal / Latency Graph */
+    .signal-wrap {
+      margin-top: 12px;
+      border: 1px solid #1e222b;
+      background: #050608;
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px);
+      background-size: 32px 24px;
+      padding: 8px 10px 4px;
     }
-    .step.done {
-      color: var(--ok);
-      border-color: rgba(16, 185, 129, 0.35);
-      background: var(--ok-bg);
-    }
-    .step.err {
-      color: var(--err);
-      border-color: rgba(239, 68, 68, 0.35);
-      background: var(--err-bg);
+    .signal-svg { width: 100%; height: 84px; display: block; }
+    .signal-axis {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      color: var(--ink-muted);
+      margin-top: 2px;
     }
 
-    /* Trace Timeline */
-    .trace-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      max-height: 440px;
-      overflow-y: auto;
-      padding-right: 4px;
+    /* White Diagnosis Report Card */
+    .report-white {
+      background: var(--panel-white);
+      color: var(--ink-black);
+      border: 1px solid var(--panel-white);
+      padding: 18px;
     }
-    .trace-item {
-      padding: 10px 12px;
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      border-left: 3px solid var(--primary);
-      background: #0a101e;
-      font-size: 0.84rem;
-    }
-    .trace-item.ok { border-left-color: var(--ok); }
-    .trace-item.warn { border-left-color: var(--warn); }
-    .trace-item.err { border-left-color: var(--err); }
-    .trace-head {
+    .report-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 4px;
-      font-weight: 600;
-      font-size: 0.8rem;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--ink-black);
+      margin-bottom: 12px;
+      flex-wrap: wrap;
     }
-    .trace-body {
-      color: var(--text-dim);
-      font-size: 0.82rem;
-      word-break: break-word;
+    .report-head h2 {
+      margin: 0;
+      font-size: 0.96rem;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
     }
-    .trace-body code {
-      font-family: var(--mono);
-      font-size: 0.77rem;
-      color: var(--primary-2);
-      background: rgba(56, 189, 248, 0.08);
-      padding: 1px 5px;
-      border-radius: 4px;
-    }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 0.72rem;
-      font-weight: 600;
-      font-family: var(--mono);
-      background: var(--bg-soft);
-      color: var(--text-dim);
-    }
-    .badge.ok { background: var(--ok-bg); color: var(--ok); }
-    .badge.warn { background: var(--warn-bg); color: var(--warn); }
-    .badge.err { background: var(--err-bg); color: var(--err); }
-
-    /* Report Markdown Pane */
-    .report-card { min-height: 560px; display: flex; flex-direction: column; }
-    .report-body {
-      flex: 1;
-      font-size: 0.92rem;
-      color: var(--text);
-      line-height: 1.62;
-    }
-    .report-empty {
-      color: var(--text-muted);
-      padding: 36px 16px;
-      text-align: center;
-      border: 1px dashed var(--border);
-      border-radius: 10px;
-      margin-top: 6px;
-    }
+    .report-body { font-size: 0.89rem; line-height: 1.58; color: #111827; }
     .report-body h3 {
-      margin: 18px 0 8px;
-      padding-bottom: 5px;
-      font-size: 0.98rem;
-      color: #e2e8f0;
-      border-bottom: 1px solid var(--border);
+      margin: 14px 0 6px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      border-bottom: 1px solid #d1d5db;
+      padding-bottom: 3px;
     }
-    .report-body h3:first-child { margin-top: 4px; }
-    .report-body p { margin: 8px 0; color: #cbd5e1; }
-    .report-body ul, .report-body ol { margin: 8px 0; padding-left: 20px; color: #cbd5e1; }
-    .report-body li { margin: 4px 0; }
+    .report-body h3:first-child { margin-top: 2px; }
+    .report-body p { margin: 6px 0; }
+    .report-body ul, .report-body ol { margin: 6px 0; padding-left: 20px; }
+    .report-body li { margin: 3px 0; }
     .report-body code {
       font-family: var(--mono);
-      font-size: 0.82rem;
-      background: rgba(99, 102, 241, 0.14);
-      color: #c7d2fe;
-      padding: 1px 6px;
-      border-radius: 5px;
+      font-size: 0.8rem;
+      background: #e5e7eb;
+      color: #0a0b0e;
+      padding: 1px 5px;
     }
     .report-body table {
       width: 100%;
       border-collapse: collapse;
       margin: 10px 0;
-      font-size: 0.84rem;
-      background: #0a101e;
-      border-radius: 8px;
-      overflow: hidden;
+      font-size: 0.8rem;
+      border: 1px solid var(--ink-black);
     }
     .report-body th, .report-body td {
+      padding: 6px 8px;
+      border: 1px solid #d1d5db;
       text-align: left;
-      padding: 8px 10px;
-      border-bottom: 1px solid var(--border);
       vertical-align: top;
     }
     .report-body th {
-      background: rgba(30, 41, 59, 0.75);
-      color: var(--text);
-      font-weight: 600;
+      background: var(--ink-black);
+      color: #fff;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+    }
+    .report-empty {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: #4b5563;
+      border: 1px dashed #9ca3af;
+      padding: 20px;
+      text-align: center;
     }
 
-    /* Telemetry Strip */
-    .telemetry {
-      margin-top: 16px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
+    /* Right Column: White Scenario Table (SUBJECT LIST style) */
+    .white-list-card {
+      background: var(--panel-white);
+      color: var(--ink-black);
+      border: 1px solid var(--panel-white);
+      padding: 16px;
+    }
+    .list-head {
       display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      font-size: 0.76rem;
-      color: var(--text-dim);
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--ink-black);
+    }
+    .list-title {
+      margin: 0;
+      font-size: 0.95rem;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .list-sub {
       font-family: var(--mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #4b5563;
     }
-    .spinner {
-      width: 14px;
-      height: 14px;
-      border: 2px solid rgba(255, 255, 255, 0.35);
-      border-top-color: #fff;
-      border-radius: 50%;
-      animation: spin 0.75s linear infinite;
-      display: none;
+    .scenario-cols {
+      display: grid;
+      grid-template-columns: 96px 74px 1fr;
+      gap: 8px;
+      padding: 8px 4px;
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: #6b7280;
+      border-bottom: 1px solid #d1d5db;
     }
-    .btn-primary.loading .spinner { display: inline-block; }
-    @keyframes spin { to { transform: rotate(360deg); } }
+    .scenario-row {
+      display: grid;
+      grid-template-columns: 96px 74px 1fr;
+      gap: 8px;
+      align-items: center;
+      width: 100%;
+      padding: 10px 4px;
+      border: none;
+      border-bottom: 1px solid #e5e7eb;
+      background: transparent;
+      color: var(--ink-black);
+      text-align: left;
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+    }
+    .scenario-row:hover { background: #e5e7eb; }
+    .scenario-row.selected { background: #dbeafe; }
+    .sq {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      margin-right: 7px;
+      border: 1px solid var(--ink-black);
+    }
+    .sq-g { background: var(--green); }
+    .sq-y { background: var(--yellow); }
+    .sq-r { background: var(--red); }
+    .status-box {
+      display: inline-block;
+      border: 1px solid var(--ink-black);
+      padding: 1px 6px;
+      font-size: 0.66rem;
+      font-weight: 800;
+      background: #fff;
+    }
+    .status-box.err { background: var(--red); color: #fff; border-color: var(--red); }
+
+    /* Dark Execution Trace Console */
+    .trace-box {
+      background: var(--panel-dark);
+      border: 1px solid var(--border-dark);
+      padding: 14px;
+    }
+    .trace-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 290px;
+      overflow-y: auto;
+      margin-top: 8px;
+    }
+    .trace-row {
+      border-left: 3px solid var(--cyan);
+      background: #101218;
+      padding: 7px 9px;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+    }
+    .trace-row.ok { border-left-color: var(--green); }
+    .trace-row.warn { border-left-color: var(--yellow); }
+    .trace-row.err { border-left-color: var(--red); }
+    .trace-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--ink-white);
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+    .trace-msg { color: var(--ink-dim); word-break: break-word; }
+
+    .tel-bar {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-dark);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--ink-dim);
+    }
   </style>
 </head>
 <body>
-  <div class="shell">
-    <header class="topbar">
-      <div class="brand">
-        <div class="logo">AI</div>
-        <div>
-          <h1>AI Incident Copilot</h1>
-          <p>Autonomous SRE Root-Cause Diagnosis &middot; Hybrid RAG + SQLite Telemetry + Critic Guard</p>
-        </div>
-      </div>
-      <div class="topbar-right">
-        <span class="pill" id="modelPill"><span class="dot"></span><span id="modelText">Connecting...</span></span>
-        <span class="pill" id="langfusePill">Observability: Local</span>
-        <a class="pill" href="/docs" target="_blank">Swagger API</a>
-        <a class="pill" href="/health" target="_blank">Health</a>
-      </div>
-    </header>
-
-    <div class="grid">
-      <!-- Left Column: Input + Stepper + Trace -->
-      <div class="stack">
-        <section class="card">
-          <div class="card-header">
-            <h2 class="card-title">Incident Query</h2>
-            <span class="badge" id="timerBadge">Idle</span>
-          </div>
-          <textarea id="query" placeholder="Describe the production incident (include service name & approximate timestamp)...">Checkout is returning 503 errors with slow latency around 2026-10-14 14:00</textarea>
-          <div class="controls">
-            <span class="hint">Tip: Press <code>Ctrl + Enter</code> to run</span>
-            <button id="runBtn" class="btn-primary" onclick="runDiagnosis()">
-              <span class="spinner"></span>
-              <span id="btnLabel">Diagnose Incident</span>
-            </button>
-          </div>
-          <div class="presets">
-            <button class="preset" onclick="setSample('Checkout is returning 503 errors with slow latency around 2026-10-14 14:00')">
-              <span class="preset-code">RB-001 &middot; 2026-10-14 14:00</span>
-              <span class="preset-label">Checkout 503 &amp; Slow Latency</span>
-            </button>
-            <button class="preset" onclick="setSample('Payment gateway is failing with 429 and 504 errors around 2026-10-12 18:01')">
-              <span class="preset-code">RB-002 &middot; 2026-10-12 18:01</span>
-              <span class="preset-label">Payment Gateway 429 Rate Limit</span>
-            </button>
-            <button class="preset" onclick="setSample('Order service /orders endpoint is very slow around 2026-10-13 15:32')">
-              <span class="preset-code">RB-005 &middot; 2026-10-13 15:32</span>
-              <span class="preset-label">Order Service N+1 Slow Queries</span>
-            </button>
-            <button class="preset" onclick="setSample('Auth service is crashing with 502 errors around 2026-10-13 09:02')">
-              <span class="preset-code">RB-006 &middot; 2026-10-13 09:02</span>
-              <span class="preset-label">Auth Memory Leak &amp; OOM 502</span>
-            </button>
-            <button class="preset" onclick="setSample('Auth service /token suddenly failing 100% around 2026-10-14 03:01')">
-              <span class="preset-code">RB-008 &middot; 2026-10-14 03:01</span>
-              <span class="preset-label">TLS Cert Expired (No Deploy)</span>
-            </button>
-            <button class="preset" onclick="setSample('Inventory service returning fast 503 errors around 2026-10-14 10:16')">
-              <span class="preset-code">RB-015 &middot; 2026-10-14 10:16</span>
-              <span class="preset-label">Circuit Breaker Fast-Fail 503</span>
-            </button>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-header">
-            <h2 class="card-title">Agent Pipeline</h2>
-          </div>
-          <div class="stepper">
-            <div class="step" id="step-rewriting">1. Rewrite</div>
-            <div class="step" id="step-planning">2. Plan</div>
-            <div class="step" id="step-executing">3. Tools</div>
-            <div class="step" id="step-synthesizing">4. Draft</div>
-            <div class="step" id="step-critiquing">5. Critic</div>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-header">
-            <h2 class="card-title">Live Reasoning &amp; Tool Trace</h2>
-            <span class="badge" id="toolCountBadge">0 tools</span>
-          </div>
-          <div id="trace" class="trace-list">
-            <div class="trace-item"><div class="trace-body">Select an incident scenario or enter a query to inspect live tool execution.</div></div>
-          </div>
-        </section>
-      </div>
-
-      <!-- Right Column: Grounded Diagnosis Report -->
-      <section class="card report-card">
-        <div class="card-header">
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <h2 class="card-title" id="finalTitle">Incident Diagnosis Report</h2>
-            <span class="badge" id="verdictBadge">Waiting</span>
-          </div>
-          <button class="btn-ghost" id="copyBtn" onclick="copyReport()" style="display:none;">Copy Markdown</button>
-        </div>
-
-        <div id="final" class="report-body">
-          <div class="report-empty">
-            Click <strong>Diagnose Incident</strong> to run the Plan-and-Solve + Critic pipeline over SQLite telemetry, deploy history, and the 20-runbook Hybrid RAG index.
+  <div class="layout">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div>
+        <div class="brand-box">
+          <div class="brand-mark">IC</div>
+          <div>
+            <div class="brand-name">Copilot</div>
+            <div class="brand-ver">SYS.VER.0.1.0</div>
           </div>
         </div>
+        <nav class="nav-group">
+          <button class="nav-btn active" onclick="switchView('dashboard', this)">LIVE_CONSOLE</button>
+          <button class="nav-btn" onclick="switchView('runbooks', this)">
+            <span>RUNBOOKS_KB</span>
+            <span class="nav-count">20</span>
+          </button>
+          <a class="nav-btn" href="/docs" target="_blank">SWAGGER_API</a>
+          <a class="nav-btn" href="/health" target="_blank">HEALTH_CHECK</a>
+        </nav>
+      </div>
 
-        <div id="telemetry" class="telemetry" style="display:none;"></div>
+      <div class="sidebar-foot">
+        <div class="sys-label">SYSTEM_CONTROL</div>
+        <div class="operator-card">
+          <div class="op-avatar">SR</div>
+          <div>
+            <div class="op-name">SRE_ONCALL</div>
+            <div class="op-id" id="sideModel">MODEL:: LOADING</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <h1 class="page-title">AI Incident Copilot // Live Triage</h1>
+        <div class="topbar-meta">
+          <div class="status-block"><span class="status-dot"></span>SYSTEM ACTIVE</div>
+          <div class="session-meta">
+            <div id="sessionMeta">TRACE_ID:: STANDBY</div>
+            <div id="langfuseMeta">OBSERVABILITY:: LOCAL</div>
+          </div>
+          <button class="btn-outline" id="exportBtn" onclick="copyReport()">EXPORT_MD</button>
+          <button class="btn-cyan" id="runBtn" onclick="runDiagnosis()">+ RUN_DIAGNOSIS</button>
+        </div>
+      </header>
+
+      <!-- 4 KPI Cards -->
+      <section class="kpi-grid">
+        <div class="kpi-white">
+          <div class="kpi-head"><span>ACTIVE RUNBOOKS</span><span>KB</span></div>
+          <div class="kpi-val-row">
+            <span class="kpi-val">20</span>
+            <span class="tag tag-green">80 CHUNKS</span>
+          </div>
+          <div class="kpi-foot">HYBRID_RAG: DENSE + BM25 + RRF</div>
+        </div>
+
+        <div class="kpi-white">
+          <div class="kpi-head"><span>TELEMETRY ROWS</span><span>DB</span></div>
+          <div class="kpi-val-row">
+            <span class="kpi-val">182K</span>
+            <span class="tag tag-yellow">5 SERVICES</span>
+          </div>
+          <div class="kpi-foot">SQLITE_WINDOW: 2026-10-12..15</div>
+        </div>
+
+        <div class="kpi-white">
+          <div class="kpi-head"><span>TOOLS EXECUTED</span><span>IO</span></div>
+          <div class="kpi-val-row">
+            <span class="kpi-val" id="kpiTools">0</span>
+            <span class="tag tag-null" id="kpiToolTag">NULL</span>
+          </div>
+          <div class="kpi-foot" id="kpiTimerFoot">ELAPSED: 0.0S</div>
+        </div>
+
+        <div class="kpi-status" id="criticCard">
+          <div class="kpi-head" style="color:inherit;"><span>CRITIC GUARD</span><span>QA</span></div>
+          <div class="kpi-status-word" id="criticWord">READY</div>
+          <div class="kpi-foot" style="color:inherit;" id="criticFoot">PARAMS: EVIDENCE_LOCKED</div>
+        </div>
       </section>
-    </div>
+
+      <!-- Live Console View -->
+      <section class="workspace" id="view-dashboard">
+        <!-- Left Column -->
+        <div class="col">
+          <div class="stream-box">
+            <span class="stream-tab">STREAM_01</span>
+            <div class="stream-title-row">
+              <div class="stream-heading">
+                INCIDENT_INPUT
+                <span class="tag tag-cyan" id="streamTag">READY</span>
+              </div>
+              <span class="session-meta" id="queryClock">CTRL+ENTER TO EXECUTE</span>
+            </div>
+
+            <textarea id="query" placeholder="Describe incident symptoms, service name, and timestamp...">Checkout is returning 503 errors with slow latency around 2026-10-14 14:00</textarea>
+
+            <div class="stepper">
+              <div class="step" id="step-rewriting">1.REWRITE</div>
+              <div class="step" id="step-planning">2.PLAN</div>
+              <div class="step" id="step-executing">3.TOOLS</div>
+              <div class="step" id="step-synthesizing">4.DRAFT</div>
+              <div class="step" id="step-critiquing">5.CRITIC</div>
+            </div>
+
+            <div class="signal-wrap">
+              <svg class="signal-svg" viewBox="0 0 600 84" preserveAspectRatio="none">
+                <path id="signalPath" d="M0,42 L600,42" fill="none" stroke="#00e5ff" stroke-width="2" />
+              </svg>
+              <div class="signal-axis">
+                <span>T-00:00</span>
+                <span>PIPELINE_ACTIVITY_WAVEFORM</span>
+                <span id="axisEnd">IDLE</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="report-white">
+            <div class="report-head">
+              <h2 id="reportTitle">FINAL_GROUNDED_DIAGNOSIS</h2>
+              <span class="tag tag-null" id="verdictTag">STANDBY</span>
+            </div>
+            <div id="final" class="report-body">
+              <div class="report-empty">
+                SELECT A SCENARIO ON THE RIGHT OR ENTER AN INCIDENT QUERY ABOVE, THEN CLICK <strong>+ RUN_DIAGNOSIS</strong>.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column -->
+        <div class="col">
+          <div class="white-list-card">
+            <div class="list-head">
+              <h2 class="list-title">INCIDENT_SCENARIOS</h2>
+              <span class="list-sub">CLICK TO LOAD</span>
+            </div>
+            <div class="scenario-cols">
+              <span>ID</span><span>STATUS</span><span>SCENARIO</span>
+            </div>
+            <button class="scenario-row selected" onclick="selectScenario(this, 'Checkout is returning 503 errors with slow latency around 2026-10-14 14:00')">
+              <span><span class="sq sq-r"></span>RB-001</span>
+              <span><span class="status-box err">503</span></span>
+              <span>Checkout DB pool</span>
+            </button>
+            <button class="scenario-row" onclick="selectScenario(this, 'Payment gateway is failing with 429 and 504 errors around 2026-10-12 18:01')">
+              <span><span class="sq sq-y"></span>RB-002</span>
+              <span><span class="status-box">429</span></span>
+              <span>Stripe rate limit</span>
+            </button>
+            <button class="scenario-row" onclick="selectScenario(this, 'Order service /orders endpoint is very slow around 2026-10-13 15:32')">
+              <span><span class="sq sq-y"></span>RB-005</span>
+              <span><span class="status-box">504</span></span>
+              <span>Postgres N+1 slow</span>
+            </button>
+            <button class="scenario-row" onclick="selectScenario(this, 'Auth service is crashing with 502 errors around 2026-10-13 09:02')">
+              <span><span class="sq sq-r"></span>RB-006</span>
+              <span><span class="status-box err">OOM</span></span>
+              <span>Python mem leak</span>
+            </button>
+            <button class="scenario-row" onclick="selectScenario(this, 'Auth service /token suddenly failing 100% around 2026-10-14 03:01')">
+              <span><span class="sq sq-r"></span>RB-008</span>
+              <span><span class="status-box err">TLS</span></span>
+              <span>Cert expired (no dep)</span>
+            </button>
+            <button class="scenario-row" onclick="selectScenario(this, 'Inventory service returning fast 503 errors around 2026-10-14 10:16')">
+              <span><span class="sq sq-g"></span>RB-015</span>
+              <span><span class="status-box">OPEN</span></span>
+              <span>Circuit fail &lt;10ms</span>
+            </button>
+          </div>
+
+          <div class="trace-box">
+            <div class="stream-tab">EXECUTION_TRACE</div>
+            <div id="trace" class="trace-list">
+              <div class="trace-row">
+                <div class="trace-top"><span>STANDBY</span><span>0.0MS</span></div>
+                <div class="trace-msg">Awaiting /api/v1/diagnose SSE stream...</div>
+              </div>
+            </div>
+            <div id="telemetry" class="tel-bar" style="display:none;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Runbooks Reference View -->
+      <section class="white-list-card" id="view-runbooks" style="display:none;">
+        <div class="list-head">
+          <h2 class="list-title">INDEXED_RUNBOOKS (RB-001 .. RB-020)</h2>
+          <span class="list-sub">CHROMA_DB + BM25</span>
+        </div>
+        <div class="report-body" style="margin-top:12px;">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Failure Domain</th><th>Primary Signal</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>RB-001</code></td><td>DB Connection Pool Exhaustion</td><td>503, &gt;5000ms, active == max_connections</td></tr>
+              <tr><td><code>RB-002</code></td><td>Third-Party Payment Rate Limit</td><td>429/504 on /charge, normal CPU/memory</td></tr>
+              <tr><td><code>RB-003</code></td><td>Redis Cache Stampede</td><td>ERR_CACHE_STAMPEDE, sudden DB CPU spike</td></tr>
+              <tr><td><code>RB-004</code></td><td>Redis Connection Pool Exhaustion</td><td>ERR_REDIS_POOL_503 on /cart &amp; /session</td></tr>
+              <tr><td><code>RB-005</code></td><td>Postgres N+1 Slow Queries</td><td>200/504 &gt;2s latency, CPU &gt;85%, healthy pool</td></tr>
+              <tr><td><code>RB-006</code></td><td>Python Memory Leak &amp; GC Pressure</td><td>Monotonic memory climb, OOM_KILLER 502s</td></tr>
+              <tr><td><code>RB-007</code></td><td>Python GIL &amp; Event Loop Contention</td><td>95-100% CPU, ERR_EVENT_LOOP_BLOCKED</td></tr>
+              <tr><td><code>RB-008</code></td><td>TLS Certificate Expiration</td><td>100% 502 ERR_TLS_CERT_EXPIRED, no deploy</td></tr>
+              <tr><td><code>RB-009</code></td><td>Internal DNS Resolution Failure</td><td>ERR_DNS_NXDOMAIN, fast-fail 503</td></tr>
+              <tr><td><code>RB-010</code></td><td>DB Migration Lock Contention</td><td>ERR_PG_LOCK_TIMEOUT after DDL deploy</td></tr>
+              <tr><td><code>RB-011</code></td><td>Kafka Consumer Lag Backlog</td><td>ERR_QUEUE_LAG_HIGH, worker memory high</td></tr>
+              <tr><td><code>RB-012</code></td><td>Async Thread Pool Starvation</td><td>ERR_THREAD_STARVATION, low CPU + >8s latency</td></tr>
+              <tr><td><code>RB-013</code></td><td>Disk Space Exhaustion (ENOSPC)</td><td>500 No space left on device</td></tr>
+              <tr><td><code>RB-014</code></td><td>JWT Signing Key Mismatch</td><td>401 spike, ERR_JWT_INVALID_SIG</td></tr>
+              <tr><td><code>RB-015</code></td><td>Upstream Circuit Breaker Open</td><td>503 fast-fail &lt;10ms, ERR_CIRCUIT_OPEN</td></tr>
+              <tr><td><code>RB-016..020</code></td><td>Canary Nil, Cold Start, CDN Poison, Poison Pill, Replica Lag</td><td>Indexed in ChromaDB + BM25</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
   </div>
 
   <script>
     let latestMarkdown = '';
+    let waveTimer = null;
+    let wavePhase = 0;
+    let waveAmp = 4;
+
+    function switchView(view, btn) {
+      document.getElementById('view-dashboard').style.display = view === 'dashboard' ? 'grid' : 'none';
+      document.getElementById('view-runbooks').style.display = view === 'runbooks' ? 'block' : 'none';
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+
+    function selectScenario(el, text) {
+      document.querySelectorAll('.scenario-row').forEach(r => r.classList.remove('selected'));
+      el.classList.add('selected');
+      document.getElementById('query').value = text;
+    }
 
     function esc(s) {
       return String(s ?? '').replace(/[&<>"']/g, c => (
@@ -545,23 +903,18 @@
       let inUl = false;
       let inOl = false;
       let inTable = false;
-      let tableHeadDone = false;
 
       const closeLists = () => {
         if (inUl) { html.push('</ul>'); inUl = false; }
         if (inOl) { html.push('</ol>'); inOl = false; }
       };
       const closeTable = () => {
-        if (inTable) { html.push('</tbody></table>'); inTable = false; tableHeadDone = false; }
+        if (inTable) { html.push('</tbody></table>'); inTable = false; }
       };
 
       for (const rawLine of lines) {
         const line = rawLine.trim();
-        if (!line) {
-          closeLists();
-          closeTable();
-          continue;
-        }
+        if (!line) { closeLists(); closeTable(); continue; }
         if (line.startsWith('|') && line.endsWith('|')) {
           closeLists();
           const cells = line.slice(1, -1).split('|').map(c => c.trim());
@@ -569,21 +922,15 @@
           if (!inTable) {
             html.push('<table><thead><tr>' + cells.map(c => '<th>' + inlineMd(c) + '</th>').join('') + '</tr></thead><tbody>');
             inTable = true;
-            tableHeadDone = true;
           } else {
             html.push('<tr>' + cells.map(c => '<td>' + inlineMd(c) + '</td>').join('') + '</tr>');
           }
           continue;
         }
         closeTable();
-
-        if (line.startsWith('### ')) {
-          closeLists();
-          html.push('<h3>' + inlineMd(line.slice(4)) + '</h3>');
-        } else if (line.startsWith('## ')) {
-          closeLists();
-          html.push('<h3>' + inlineMd(line.slice(3)) + '</h3>');
-        } else if (/^[-*]\s+/.test(line)) {
+        if (line.startsWith('### ')) { closeLists(); html.push('<h3>' + inlineMd(line.slice(4)) + '</h3>'); }
+        else if (line.startsWith('## ')) { closeLists(); html.push('<h3>' + inlineMd(line.slice(3)) + '</h3>'); }
+        else if (/^[-*]\s+/.test(line)) {
           if (inOl) { html.push('</ol>'); inOl = false; }
           if (!inUl) { html.push('<ul>'); inUl = true; }
           html.push('<li>' + inlineMd(line.replace(/^[-*]\s+/, '')) + '</li>');
@@ -601,15 +948,29 @@
       return html.join('');
     }
 
-    function setSample(text) {
-      document.getElementById('query').value = text;
+    function drawWave(amplitude) {
+      const pts = [];
+      for (let x = 0; x <= 600; x += 6) {
+        const env = Math.sin((x / 600) * Math.PI);
+        const y = 42 + Math.sin(x * 0.065 + wavePhase) * amplitude * (0.35 + 0.65 * env);
+        pts.push((x === 0 ? 'M' : 'L') + x + ',' + y.toFixed(1));
+      }
+      document.getElementById('signalPath').setAttribute('d', pts.join(' '));
     }
 
-    function resetStepper() {
-      ['rewriting', 'planning', 'executing', 'synthesizing', 'critiquing'].forEach(stage => {
-        const el = document.getElementById('step-' + stage);
-        if (el) el.className = 'step';
-      });
+    function startWave() {
+      stopWave();
+      waveAmp = 26;
+      waveTimer = setInterval(() => {
+        wavePhase += 0.42;
+        drawWave(waveAmp);
+      }, 60);
+    }
+
+    function stopWave() {
+      if (waveTimer) clearInterval(waveTimer);
+      waveTimer = null;
+      drawWave(6);
     }
 
     function setStageActive(stage) {
@@ -624,20 +985,19 @@
       });
     }
 
-    function markAllStepsDone() {
+    function markAllDone() {
       ['rewriting', 'planning', 'executing', 'synthesizing', 'critiquing'].forEach(s => {
         const el = document.getElementById('step-' + s);
         if (el) el.className = 'step done';
       });
     }
 
-    function addTrace(title, bodyHtml, cls = '', badgeText = '') {
+    function addTrace(title, msgHtml, cls = '', badge = '') {
       const box = document.getElementById('trace');
       const div = document.createElement('div');
-      div.className = 'trace-item ' + cls;
-      const badge = badgeText ? '<span class="badge ' + cls + '">' + esc(badgeText) + '</span>' : '';
-      div.innerHTML = '<div class="trace-head"><span>' + esc(title) + '</span>' + badge + '</div>' +
-                      '<div class="trace-body">' + bodyHtml + '</div>';
+      div.className = 'trace-row ' + cls;
+      div.innerHTML = '<div class="trace-top"><span>' + esc(title) + '</span><span>' + esc(badge) + '</span></div>' +
+                      '<div class="trace-msg">' + msgHtml + '</div>';
       box.appendChild(div);
       box.scrollTop = box.scrollHeight;
     }
@@ -645,9 +1005,9 @@
     function copyReport() {
       if (!latestMarkdown) return;
       navigator.clipboard.writeText(latestMarkdown).then(() => {
-        const btn = document.getElementById('copyBtn');
-        btn.textContent = 'Copied!';
-        setTimeout(() => { btn.textContent = 'Copy Markdown'; }, 1500);
+        const btn = document.getElementById('exportBtn');
+        btn.textContent = 'COPIED_OK';
+        setTimeout(() => { btn.textContent = 'EXPORT_MD'; }, 1500);
       });
     }
 
@@ -656,99 +1016,118 @@
       if (!dataLines.length) return;
       const payload = JSON.parse(dataLines.map(l => l.slice(5).trim()).join('\n'));
       const finalEl = document.getElementById('final');
-      const verdictBadge = document.getElementById('verdictBadge');
+      const verdictTag = document.getElementById('verdictTag');
+      const criticCard = document.getElementById('criticCard');
+      const criticWord = document.getElementById('criticWord');
+      const criticFoot = document.getElementById('criticFoot');
 
       if (payload.type === 'status') {
-        if (payload.stage === 'reflexion') setStageActive('executing');
-        else setStageActive(payload.stage);
+        setStageActive(payload.stage === 'reflexion' ? 'executing' : payload.stage);
         addTrace(payload.stage.toUpperCase(), esc(payload.message));
       } else if (payload.type === 'rewrite') {
-        addTrace('Rewritten Query', esc(payload.rewritten_query), 'ok');
+        addTrace('REWRITER', esc(payload.rewritten_query), 'ok', 'OK');
       } else if (payload.type === 'plan') {
         setStageActive('executing');
-        addTrace('Diagnostic Plan', payload.steps.map(esc).join('<br>'), 'ok', payload.steps.length + ' steps');
+        addTrace('PLANNER', payload.steps.map(esc).join('<br>'), 'ok', payload.steps.length + ' STEPS');
       } else if (payload.type === 'tool_call') {
-        addTrace('Tool Call: ' + payload.tool, '<code>' + esc(payload.arguments) + '</code>', '', 'round ' + payload.round);
+        waveAmp = 34;
+        addTrace('CALL::' + payload.tool, esc(payload.arguments), '', 'R' + payload.round);
       } else if (payload.type === 'tool_result') {
+        waveAmp = 22;
         state.toolCount += 1;
-        document.getElementById('toolCountBadge').textContent = state.toolCount + ' tools';
-        const statusCls = payload.success ? 'ok' : 'err';
-        const msg = payload.success ? 'Evidence collected' : esc(payload.error);
-        addTrace('Tool Result: ' + payload.tool, msg, statusCls, payload.latency_ms + 'ms');
+        document.getElementById('kpiTools').textContent = String(state.toolCount);
+        const tagEl = document.getElementById('kpiToolTag');
+        tagEl.className = 'tag tag-cyan';
+        tagEl.textContent = 'ACTIVE';
+        addTrace(
+          'RESP::' + payload.tool,
+          payload.success ? 'EVIDENCE_CAPTURED' : esc(payload.error),
+          payload.success ? 'ok' : 'err',
+          payload.latency_ms + 'MS'
+        );
         setStageActive('synthesizing');
       } else if (payload.type === 'draft') {
         state.lastDraft = payload.diagnosis || '';
         if (state.lastDraft) {
           latestMarkdown = state.lastDraft;
-          verdictBadge.className = 'badge warn';
-          verdictBadge.textContent = 'Draft (Verifying)';
+          verdictTag.className = 'tag tag-yellow';
+          verdictTag.textContent = 'DRAFT';
           finalEl.innerHTML = renderMarkdown(state.lastDraft);
-          document.getElementById('copyBtn').style.display = 'inline-block';
         }
       } else if (payload.type === 'critique') {
-        const cls = payload.is_grounded ? 'ok' : 'warn';
-        addTrace('Critic Pass ' + payload.attempt, esc(payload.feedback), cls, payload.is_grounded ? 'grounded' : 'retry');
+        addTrace(
+          'CRITIC_PASS_' + payload.attempt,
+          esc(payload.feedback),
+          payload.is_grounded ? 'ok' : 'warn',
+          payload.is_grounded ? 'PASS' : 'RETRY'
+        );
       } else if (payload.type === 'final') {
         state.gotFinal = true;
-        markAllStepsDone();
+        markAllDone();
         latestMarkdown = payload.diagnosis || state.lastDraft || '';
-        finalEl.innerHTML = renderMarkdown(latestMarkdown || 'Completed with no output.');
-        document.getElementById('copyBtn').style.display = latestMarkdown ? 'inline-block' : 'none';
-        verdictBadge.className = payload.is_grounded ? 'badge ok' : 'badge warn';
-        verdictBadge.textContent = payload.is_grounded ? 'Verified Grounded' : 'Unverified';
+        finalEl.innerHTML = renderMarkdown(latestMarkdown || 'NO_OUTPUT');
+        verdictTag.className = payload.is_grounded ? 'tag tag-green' : 'tag tag-yellow';
+        verdictTag.textContent = payload.is_grounded ? 'GROUNDED' : 'UNVERIFIED';
+        criticCard.className = payload.is_grounded ? 'kpi-status' : 'kpi-status running';
+        criticWord.textContent = payload.is_grounded ? 'OPTIMAL' : 'REVIEW';
+        criticFoot.textContent = payload.is_grounded ? 'PARAMS: VERIFIED_GROUNDED' : 'PARAMS: CHECK_EVIDENCE';
         if (payload.telemetry) {
           const t = payload.telemetry;
+          document.getElementById('sessionMeta').textContent = 'TRACE_ID:: ' + t.trace_id;
+          document.getElementById('langfuseMeta').textContent = 'OBSERVABILITY:: ' + (t.langfuse_enabled ? 'LANGFUSE' : 'LOCAL');
           const tel = document.getElementById('telemetry');
           tel.style.display = 'flex';
-          tel.innerHTML = [
-            'trace=' + esc(t.trace_id),
-            'duration=' + esc((t.total_duration_ms / 1000).toFixed(1)) + 's',
-            'llm_calls=' + esc(t.llm_calls),
-            'tool_calls=' + esc(t.tool_calls),
-            'tokens=' + esc(t.total_tokens),
-            'langfuse=' + esc(t.langfuse_enabled ? 'cloud' : 'local')
-          ].map(x => '<span class="badge">' + x + '</span>').join('');
+          tel.innerHTML =
+            '<span>TRACE:' + esc(t.trace_id) + '</span>' +
+            '<span>DUR:' + esc((t.total_duration_ms / 1000).toFixed(1)) + 'S</span>' +
+            '<span>LLM:' + esc(t.llm_calls) + '</span>' +
+            '<span>TOOLS:' + esc(t.tool_calls) + '</span>' +
+            '<span>TOKENS:' + esc(t.total_tokens) + '</span>';
         }
       } else if (payload.type === 'error') {
         state.gotFinal = true;
-        addTrace('Error', esc(payload.message), 'err', 'failed');
-        verdictBadge.className = 'badge err';
-        verdictBadge.textContent = 'Error';
-        finalEl.innerHTML = '<div class="report-empty" style="color:var(--err);border-color:rgba(239,68,68,.4)">' + esc(payload.message) + '</div>';
+        addTrace('ERROR', esc(payload.message), 'err', 'FAIL');
+        verdictTag.className = 'tag tag-red';
+        verdictTag.textContent = 'ERROR';
+        criticCard.className = 'kpi-status err';
+        criticWord.textContent = 'FAULT';
+        criticFoot.textContent = 'PARAMS: STREAM_ERROR';
+        finalEl.innerHTML = '<div class="report-empty" style="color:#b91c1c;border-color:#ef4444;">' + esc(payload.message) + '</div>';
       }
     }
 
     async function runDiagnosis() {
       const btn = document.getElementById('runBtn');
-      const btnLabel = document.getElementById('btnLabel');
       const query = document.getElementById('query').value.trim();
-      const trace = document.getElementById('trace');
-      const finalEl = document.getElementById('final');
-      const verdictBadge = document.getElementById('verdictBadge');
-      const timerBadge = document.getElementById('timerBadge');
-      const telEl = document.getElementById('telemetry');
       if (!query) return;
 
       btn.disabled = true;
-      btn.classList.add('loading');
-      btnLabel.textContent = 'Investigating...';
-      trace.innerHTML = '';
-      telEl.style.display = 'none';
-      document.getElementById('copyBtn').style.display = 'none';
-      document.getElementById('toolCountBadge').textContent = '0 tools';
-      verdictBadge.className = 'badge';
-      verdictBadge.textContent = 'Running';
-      resetStepper();
+      btn.textContent = 'RUNNING...';
+      document.getElementById('trace').innerHTML = '';
+      document.getElementById('telemetry').style.display = 'none';
+      document.getElementById('kpiTools').textContent = '0';
+      const tagEl = document.getElementById('kpiToolTag');
+      tagEl.className = 'tag tag-null';
+      tagEl.textContent = 'WAIT';
+      document.getElementById('streamTag').textContent = 'LIVE';
+      document.getElementById('verdictTag').className = 'tag tag-yellow';
+      document.getElementById('verdictTag').textContent = 'SCANNING';
+      document.getElementById('criticCard').className = 'kpi-status running';
+      document.getElementById('criticWord').textContent = 'SCANNING';
+      document.getElementById('criticFoot').textContent = 'PARAMS: IN_PROGRESS';
+      document.getElementById('final').innerHTML = '<div class="report-empty">EXECUTING AUTONOMOUS TRIAGE PIPELINE...</div>';
+
       setStageActive('rewriting');
+      startWave();
       latestMarkdown = '';
 
       const started = Date.now();
       const state = { lastDraft: '', gotFinal: false, toolCount: 0 };
       const timer = setInterval(() => {
         const secs = ((Date.now() - started) / 1000).toFixed(1);
-        timerBadge.textContent = secs + 's';
+        document.getElementById('kpiTimerFoot').textContent = 'ELAPSED: ' + secs + 'S';
+        document.getElementById('axisEnd').textContent = 'T+' + secs + 'S';
       }, 200);
-      finalEl.innerHTML = '<div class="report-empty">Running autonomous SRE investigation...</div>';
 
       try {
         const res = await fetch('/api/v1/diagnose', {
@@ -774,21 +1153,17 @@
             break;
           }
         }
-        if (!state.gotFinal && !state.lastDraft) {
-          verdictBadge.className = 'badge warn';
-          verdictBadge.textContent = 'Incomplete';
-          finalEl.innerHTML = '<div class="report-empty">Stream ended before diagnosis completed.</div>';
-        }
       } catch (e) {
-        addTrace('Error', esc(e.message), 'err');
-        verdictBadge.className = 'badge err';
-        verdictBadge.textContent = 'Error';
-        finalEl.innerHTML = '<div class="report-empty" style="color:var(--err)">' + esc(e.message) + '</div>';
+        addTrace('ERROR', esc(e.message), 'err', 'FAIL');
+        document.getElementById('criticCard').className = 'kpi-status err';
+        document.getElementById('criticWord').textContent = 'FAULT';
+        document.getElementById('final').innerHTML = '<div class="report-empty" style="color:#b91c1c">' + esc(e.message) + '</div>';
       } finally {
         clearInterval(timer);
+        stopWave();
+        document.getElementById('streamTag').textContent = 'DONE';
         btn.disabled = false;
-        btn.classList.remove('loading');
-        btnLabel.textContent = 'Diagnose Incident';
+        btn.textContent = '+ RUN_DIAGNOSIS';
       }
     }
 
@@ -796,12 +1171,11 @@
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') runDiagnosis();
     });
 
+    drawWave(6);
     fetch('/health').then(r => r.json()).then(data => {
-      document.getElementById('modelText').textContent = (data.model || 'LLM Ready') + ' · ' + (data.env || 'dev');
-      document.getElementById('langfusePill').textContent = 'Langfuse: ' + (data.langfuse_enabled ? 'Cloud' : 'Local');
-    }).catch(() => {
-      document.getElementById('modelText').textContent = 'API Connected';
-    });
+      document.getElementById('sideModel').textContent = 'MODEL:: ' + (data.model || 'READY').toUpperCase();
+      document.getElementById('langfuseMeta').textContent = 'OBSERVABILITY:: ' + (data.langfuse_enabled ? 'LANGFUSE' : 'LOCAL');
+    }).catch(() => {});
   </script>
 </body>
 </html>
