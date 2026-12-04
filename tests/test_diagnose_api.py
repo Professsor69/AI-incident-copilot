@@ -96,3 +96,15 @@ class TestDiagnoseEndpoint:
         assert "event: status" in res.text
         assert "event: final" in res.text
         assert json.dumps({"type": "final", "diagnosis": "Done"}) in res.text
+
+
+class TestRunbooksEndpoint:
+    """Tests for GET /api/v1/runbooks metadata listing."""
+
+    def test_lists_all_20_runbooks(self) -> None:
+        res = client.get("/api/v1/runbooks")
+        assert res.status_code == 200
+        body = res.json()
+        assert body["count"] == 20
+        assert len(body["runbooks"]) == 20
+        assert body["runbooks"][0]["id"] == "RB-001"

@@ -1,5 +1,5 @@
 """
-Diagnosis Route — POST /api/v1/diagnose
+Diagnosis & Runbooks Routes — /api/v1/diagnose, /api/v1/runbooks
 
 Exposes both real-time Server-Sent Events (SSE) streaming and standard JSON
 responses for the Phase 5 agentic diagnostic loop, protected by Phase 8
@@ -8,6 +8,7 @@ sliding-window rate limiting and response caching.
 
 import json
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -22,6 +23,7 @@ router = APIRouter(tags=["diagnosis"])
 
 response_cache = ResponseCache()
 rate_limiter = SlidingWindowRateLimiter()
+RUNBOOKS_DIR = Path("data/runbooks")
 
 
 class DiagnoseRequest(BaseModel):
@@ -143,3 +145,32 @@ async def diagnose(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/runbooks")
+async def list_runbooks() -> dict[str, Any]:
+    """Return metadata for all Markdown runbooks indexed in the knowledge base."""
+    if not RUNBOOKS_DIR.exists():
+        return {"count": 0, "runbooks": []}
+
+    items: list[dict[str, str]] = []
+    for path in sorted(RUNBOOKS_DIR.glob("*.md")):
+        lines = [
+            line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
+        ]
+        title_line = next(
+            (line.lstrip("# ").strip() for line in lines if line.startswith("# ")), path.stem
+        )
+        rb_id = path.name.split("-", 2)[:2]
+        code = "-".join(rb_id) if len(rb_id) == 2 else path.stem
+        trigger = next((line.lstrip("- ").strip() for line in lines if line.startswith("- ")), "")
+        items.append(
+            {
+                "id": code,
+                "filename": path.name,
+                "title": title_line,
+                "primary_signal": trigger,
+            }
+        )
+
+    return {"count": len(items), "runbooks": items}

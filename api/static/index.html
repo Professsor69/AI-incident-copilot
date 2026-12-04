@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI Incident Copilot // Autonomous SRE Console</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230a0b0e'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' fill='%2322ff66' font-family='monospace' font-weight='bold' font-size='16'%3EIC%3C/text%3E%3C/svg%3E" />
   <style>
     :root {
       --bg: #0c0d10;
@@ -841,23 +842,8 @@
             <thead>
               <tr><th>ID</th><th>Failure Domain</th><th>Primary Signal</th></tr>
             </thead>
-            <tbody>
-              <tr><td><code>RB-001</code></td><td>DB Connection Pool Exhaustion</td><td>503, &gt;5000ms, active == max_connections</td></tr>
-              <tr><td><code>RB-002</code></td><td>Third-Party Payment Rate Limit</td><td>429/504 on /charge, normal CPU/memory</td></tr>
-              <tr><td><code>RB-003</code></td><td>Redis Cache Stampede</td><td>ERR_CACHE_STAMPEDE, sudden DB CPU spike</td></tr>
-              <tr><td><code>RB-004</code></td><td>Redis Connection Pool Exhaustion</td><td>ERR_REDIS_POOL_503 on /cart &amp; /session</td></tr>
-              <tr><td><code>RB-005</code></td><td>Postgres N+1 Slow Queries</td><td>200/504 &gt;2s latency, CPU &gt;85%, healthy pool</td></tr>
-              <tr><td><code>RB-006</code></td><td>Python Memory Leak &amp; GC Pressure</td><td>Monotonic memory climb, OOM_KILLER 502s</td></tr>
-              <tr><td><code>RB-007</code></td><td>Python GIL &amp; Event Loop Contention</td><td>95-100% CPU, ERR_EVENT_LOOP_BLOCKED</td></tr>
-              <tr><td><code>RB-008</code></td><td>TLS Certificate Expiration</td><td>100% 502 ERR_TLS_CERT_EXPIRED, no deploy</td></tr>
-              <tr><td><code>RB-009</code></td><td>Internal DNS Resolution Failure</td><td>ERR_DNS_NXDOMAIN, fast-fail 503</td></tr>
-              <tr><td><code>RB-010</code></td><td>DB Migration Lock Contention</td><td>ERR_PG_LOCK_TIMEOUT after DDL deploy</td></tr>
-              <tr><td><code>RB-011</code></td><td>Kafka Consumer Lag Backlog</td><td>ERR_QUEUE_LAG_HIGH, worker memory high</td></tr>
-              <tr><td><code>RB-012</code></td><td>Async Thread Pool Starvation</td><td>ERR_THREAD_STARVATION, low CPU + >8s latency</td></tr>
-              <tr><td><code>RB-013</code></td><td>Disk Space Exhaustion (ENOSPC)</td><td>500 No space left on device</td></tr>
-              <tr><td><code>RB-014</code></td><td>JWT Signing Key Mismatch</td><td>401 spike, ERR_JWT_INVALID_SIG</td></tr>
-              <tr><td><code>RB-015</code></td><td>Upstream Circuit Breaker Open</td><td>503 fast-fail &lt;10ms, ERR_CIRCUIT_OPEN</td></tr>
-              <tr><td><code>RB-016..020</code></td><td>Canary Nil, Cold Start, CDN Poison, Poison Pill, Replica Lag</td><td>Indexed in ChromaDB + BM25</td></tr>
+            <tbody id="runbooksTbody">
+              <tr><td colspan="3">Loading runbooks from /api/v1/runbooks...</td></tr>
             </tbody>
           </table>
         </div>
@@ -1082,7 +1068,8 @@
             '<span>DUR:' + esc((t.total_duration_ms / 1000).toFixed(1)) + 'S</span>' +
             '<span>LLM:' + esc(t.llm_calls) + '</span>' +
             '<span>TOOLS:' + esc(t.tool_calls) + '</span>' +
-            '<span>TOKENS:' + esc(t.total_tokens) + '</span>';
+            '<span>TOKENS:' + esc(t.total_tokens) + '</span>' +
+            (payload.cached ? '<span style="color:var(--cyan);">CACHE:HIT</span>' : '');
         }
       } else if (payload.type === 'error') {
         state.gotFinal = true;
@@ -1175,6 +1162,17 @@
     fetch('/health').then(r => r.json()).then(data => {
       document.getElementById('sideModel').textContent = 'MODEL:: ' + (data.model || 'READY').toUpperCase();
       document.getElementById('langfuseMeta').textContent = 'OBSERVABILITY:: ' + (data.langfuse_enabled ? 'LANGFUSE' : 'LOCAL');
+    }).catch(() => {});
+
+    fetch('/api/v1/runbooks').then(r => r.json()).then(data => {
+      const tbody = document.getElementById('runbooksTbody');
+      const countEl = document.querySelector('.nav-count');
+      if (countEl && typeof data.count === 'number') countEl.textContent = String(data.count);
+      if (tbody && Array.isArray(data.runbooks) && data.runbooks.length) {
+        tbody.innerHTML = data.runbooks.map(rb =>
+          '<tr><td><code>' + esc(rb.id) + '</code></td><td>' + esc(rb.title) + '</td><td>' + esc(rb.primary_signal) + '</td></tr>'
+        ).join('');
+      }
     }).catch(() => {});
   </script>
 </body>
