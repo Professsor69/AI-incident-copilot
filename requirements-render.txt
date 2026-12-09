@@ -1,0 +1,18 @@
+# Lightweight runtime dependencies for 512 MB RAM cloud containers (e.g. Render Free).
+# Excludes sentence-transformers / PyTorch; paired with RAG_LIGHTWEIGHT=1.
+fastapi>=0.115.0,<0.116.0
+uvicorn[standard]>=0.30.0,<0.31.0
+pydantic>=2.8.0,<3.0.0
+pydantic-settings>=2.4.0,<3.0.0
+openai>=1.40.0,<2.0.0
+chromadb>=1.5.9,<2.0.0
+rank-bm25>=0.2.2,<0.3.0
+redis>=5.0.0,<6.0.0
+sse-starlette>=2.1.0,<3.0.0
+python-dotenv>=1.0.0,<2.0.0
+httpx>=0.27.0,<0.28.0
+tiktoken>=0.7.0,<0.8.0
+aiofiles>=24.1.0,<25.0.0
+langfuse>=2.40.0,<3.0.0
+rich>=13.7.0,<14.0.0
+typer>=0.12.0,<0.13.0

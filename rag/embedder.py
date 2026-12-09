@@ -2,22 +2,27 @@
 Dense Vector Index — Phase 3.2
 
 Wraps ChromaDB with a local sentence-transformers embedding model for
-semantic similarity search. Runs 100% locally — no API key required.
-
-Model default: all-MiniLM-L6-v2 (from api.config.settings.embedding_model)
-  - 80MB download (cached after first run at ~/.cache/huggingface)
-  - 384-dimensional embeddings
-  - Excellent quality for English SRE/observability text
+semantic similarity search, plus a lightweight zero-PyTorch 384-dim
+hashed subword/token embedding fallback for 512 MB cloud containers (e.g. Render Free).
 """
 
+import hashlib
+import math
+import os
+import re
 from contextlib import suppress
+from typing import Any
 
 import chromadb
-from sentence_transformers import SentenceTransformer  # type: ignore[import-untyped]
 
 from api.config import settings
 
 EMBED_MODEL = "all-MiniLM-L6-v2"
+LIGHTWEIGHT_DIM = 384
+
+
+def _use_lightweight_mode() -> bool:
+    return os.getenv("RAG_LIGHTWEIGHT", "").strip().lower() in {"1", "true", "yes"}
 
 
 def _resolve_local_model(model_name: str | None) -> str:
@@ -28,8 +33,28 @@ def _resolve_local_model(model_name: str | None) -> str:
     return candidate
 
 
+def _lightweight_embed(text: str, dim: int = LIGHTWEIGHT_DIM) -> list[float]:
+    """Deterministic 384-dim L2-normalized token + char-trigram projection (zero PyTorch)."""
+    vec = [0.0] * dim
+    tokens = re.findall(r"[a-z0-9_]+", text.lower())
+    features: list[tuple[str, float]] = [(tok, 1.5) for tok in tokens]
+    for tok in tokens:
+        if len(tok) >= 4:
+            for i in range(len(tok) - 2):
+                features.append((f"tri:{tok[i : i + 3]}", 0.5))
+
+    for feat, weight in features:
+        digest = hashlib.blake2b(feat.encode("utf-8"), digest_size=8).digest()
+        bucket = int.from_bytes(digest[:4], "little") % dim
+        sign = 1.0 if (digest[4] & 1) == 0 else -1.0
+        vec[bucket] += sign * weight
+
+    norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+    return [v / norm for v in vec]
+
+
 class DenseSearch:
-    """ChromaDB-backed dense vector search using local sentence-transformers embeddings."""
+    """ChromaDB-backed dense vector search (SentenceTransformer or lightweight fallback)."""
 
     COLLECTION_NAME = "runbooks"
 
@@ -48,14 +73,32 @@ class DenseSearch:
         else:
             self.collection = self.client.get_or_create_collection(self.COLLECTION_NAME)
 
-        self._model: SentenceTransformer | None = None
+        self._model: Any = None
+        self._lightweight = _use_lightweight_mode()
 
-    def _get_model(self) -> SentenceTransformer:
-        """Lazily load and cache the local SentenceTransformer model."""
-        if self._model is None:
+    def _get_model(self) -> Any | None:
+        """Lazily load SentenceTransformer if available and not in lightweight mode."""
+        if self._lightweight:
+            return None
+        if self._model is not None:
+            return self._model
+
+        try:
+            from sentence_transformers import SentenceTransformer  # type: ignore[import-untyped]
+
             print(f"   Loading embedding model: {self.model_name} (downloads once on first run)...")
             self._model = SentenceTransformer(self.model_name)
-        return self._model
+            return self._model
+        except ImportError:
+            self._lightweight = True
+            return None
+
+    def _encode_texts(self, texts: list[str]) -> list[list[float]]:
+        model = self._get_model()
+        if model is None:
+            return [_lightweight_embed(t) for t in texts]
+        vectors: list[list[float]] = model.encode(texts, show_progress_bar=False).tolist()
+        return vectors
 
     def reset_collection(self) -> None:
         """Delete and recreate the ChromaDB collection for a clean re-index."""
@@ -80,13 +123,11 @@ class DenseSearch:
         texts = [c["text"] for c in chunks]
         ids = [c["id"] for c in chunks]
         metadatas = [{"source": c["source"]} for c in chunks]
-
-        model = self._get_model()
-        embeddings = model.encode(texts, show_progress_bar=False).tolist()
+        embeddings = self._encode_texts(texts)
 
         self.collection.upsert(
             ids=ids,
-            embeddings=embeddings,
+            embeddings=embeddings,  # type: ignore[arg-type]
             documents=texts,
             metadatas=metadatas,  # type: ignore[arg-type]
         )
@@ -125,8 +166,7 @@ class DenseSearch:
         if total == 0 or top_k <= 0:
             return []
 
-        model = self._get_model()
-        query_vector = model.encode(query).tolist()
+        query_vector = self._encode_texts([query])[0]
 
         results = self.collection.query(
             query_embeddings=[query_vector],  # type: ignore[arg-type]

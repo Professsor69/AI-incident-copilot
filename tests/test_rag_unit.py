@@ -9,11 +9,19 @@ downloading HuggingFace weights in CI.
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
 from rag.bm25_index import KeywordSearch
 from rag.chunker import get_markdown_chunks
-from rag.embedder import EMBED_MODEL, _resolve_local_model
+from rag.embedder import (
+    EMBED_MODEL,
+    LIGHTWEIGHT_DIM,
+    DenseSearch,
+    _lightweight_embed,
+    _resolve_local_model,
+)
 from rag.pipeline import HybridRAGPipeline
-from rag.reranker import CrossEncoderReranker
+from rag.reranker import CrossEncoderReranker, _lexical_joint_score
 from rag.rrf import combine_results_rrf
 
 
@@ -167,3 +175,70 @@ class TestEmbeddingModelResolution:
     def test_ignores_openai_text_embedding_names(self) -> None:
         assert _resolve_local_model("text-embedding-3-small") == EMBED_MODEL
         assert _resolve_local_model("BAAI/bge-small-en-v1.5") == "BAAI/bge-small-en-v1.5"
+
+
+class TestLightweightRAGMode:
+    """Tests zero-PyTorch lightweight embeddings and lexical reranker fallback."""
+
+    def test_lightweight_embed_produces_normalized_384_dim_vector(self) -> None:
+        v1 = _lightweight_embed("PostgreSQL connection pool exhausted 503")
+        v2 = _lightweight_embed("PostgreSQL connection pool exhausted 503")
+        v_other = _lightweight_embed("TLS certificate expiration nginx handshake")
+
+        assert len(v1) == LIGHTWEIGHT_DIM
+        assert v1 == v2
+        norm_sq = sum(x * x for x in v1)
+        assert abs(norm_sq - 1.0) < 1e-6
+
+        sim_same = sum(a * b for a, b in zip(v1, v2, strict=True))
+        sim_diff = sum(a * b for a, b in zip(v1, v_other, strict=True))
+        assert sim_same > sim_diff
+
+    def test_dense_search_uses_lightweight_embeddings_when_enabled(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.setenv("RAG_LIGHTWEIGHT", "1")
+        dense = DenseSearch(db_folder=str(tmp_path / "chroma"))
+        assert dense._lightweight is True
+
+        vectors = dense._encode_texts(["db pool exhausted", "redis cache stampede"])
+        assert len(vectors) == 2
+        assert len(vectors[0]) == LIGHTWEIGHT_DIM
+        assert dense._model is None
+
+        dense.add_chunks(
+            [
+                {"id": "c1", "text": "db pool exhausted 503", "source": "RB-001.md"},
+                {"id": "c2", "text": "redis cache stampede lock", "source": "RB-003.md"},
+            ]
+        )
+        hits = dense.search("db pool exhausted", top_k=1)
+        assert len(hits) == 1
+        assert hits[0]["id"] == "c1"
+
+    def test_reranker_uses_lexical_fallback_when_lightweight(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("RAG_LIGHTWEIGHT", "1")
+        reranker = CrossEncoderReranker()
+        assert reranker._lightweight is True
+        assert reranker.load() is None
+
+        candidates = [
+            {
+                "id": "c1",
+                "text": "Unrelated celery worker heartbeat timeout",
+                "source": "RB-999.md",
+            },
+            {
+                "id": "c2",
+                "text": "503 DB connection pool exhausted\nCheck max_connections and pg_stat_activity.",
+                "source": "RB-001.md",
+            },
+        ]
+        reranked = reranker.rerank("503 DB connection pool exhausted", candidates, top_k=2)
+
+        assert len(reranked) == 2
+        assert reranked[0]["id"] == "c2"
+        assert reranked[0]["rerank_score"] > reranked[1]["rerank_score"]
+        assert _lexical_joint_score("503 pool", candidates[1]["text"], 1) > 0.0

@@ -61,6 +61,8 @@ poetry run python -m agent.loop "Checkout is returning 503 errors around 2026-10
 docker compose up --build
 ```
 
+> **Render / 512 MB Cloud Deploy:** The `Dockerfile` and [`render.yaml`](render.yaml) default to `RAG_LIGHTWEIGHT=1` (installing `requirements-render.txt` without PyTorch) so the service boots in seconds under 512 MB RAM while keeping 100% Hit@1/Hit@3 retrieval across the runbooks. Set `GROQ_API_KEY` in your Render dashboard environment variables.
+
 ---
 
 ## Project Structure

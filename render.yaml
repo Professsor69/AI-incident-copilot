@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: ai-incident-copilot
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: RAG_LIGHTWEIGHT
+        value: "1"
+      - key: AGENT_LLM_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_API_KEY
+        sync: false
